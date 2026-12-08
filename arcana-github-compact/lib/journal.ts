@@ -10,7 +10,7 @@ export const pointSchema = z.object({
   p: z.number().min(0).max(1),
 });
 export const strokeSchema = z.object({
-  color: z.enum(["#263e3a", "#315f68", "#8b6099", "#b16b4e", "#4c738d"]),
+  color: z.enum(["#263e3a", "#315f68", "#8b6099", "#b16b4e", "#4c738d", "#2563eb", "#161616", "#dc2626", "#15803d"]),
   size: z.number().min(1).max(12),
   erase: z.boolean(),
   points: z.array(pointSchema).max(12000),
@@ -20,9 +20,12 @@ export const readingSchema = z.object({
   revision: z.number().int().min(0),
   title: z.string().max(160),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  spread: z.enum(["daily", "three", "situation"]),
+  spread: z.enum(["daily", "three", "situation", "past", "options", "connection", "custom"]),
   mood: z.string().max(32),
   question: z.string().max(4000),
+  questionStrokes: z.array(strokeSchema).max(3000).default([]),
+  positions: z.array(z.string().max(120)).max(10).default([]),
+  readingNumber: z.number().int().positive().optional(),
   impressions: z.string().max(20000),
   reflection: z.string().max(20000),
   revealed: z.boolean(),
@@ -35,7 +38,7 @@ export const readingSchema = z.object({
       }),
     )
     .min(1)
-    .max(3),
+    .max(10),
   strokes: z.array(strokeSchema).max(3000),
 });
 export type Reading = z.infer<typeof readingSchema>;
@@ -49,6 +52,9 @@ export type Summary = {
   updatedAt: string;
   cards: string[];
   mood: string;
+  question: string;
+  hasQuestionInk: boolean;
+  readingNumber: number;
 };
 export const spreads = {
   daily: {
@@ -79,7 +85,38 @@ export const spreads = {
     positions: ["The situation", "What supports me", "A next step to consider"],
     cue: "Hold one open-ended question. Draw three cards for the situation, your support, and a possible next step.",
   },
+  past: {
+    name: "Past, present & future", count: 3, time: "10–15 minutes",
+    description: "Explore what led here, where you are, and a possible direction.",
+    positions: ["Past", "Present", "Future"],
+    cue: "Lay three cards from left to right for past, present, and a possible future.",
+  },
+  options: {
+    name: "Two options", count: 3, time: "10–15 minutes",
+    description: "Explore two paths and what to take into account.",
+    positions: ["Option 1", "Option 2", "Things to consider"],
+    cue: "Think of two options. Draw a card for each, then one for things to consider.",
+  },
+  connection: {
+    name: "A connection", count: 3, time: "10–15 minutes",
+    description: "Reflect on the energies in a relationship.",
+    positions: ["My energy", "The connection", "Partner energy"],
+    cue: "Draw three cards to reflect on your energy, the connection, and your partner's energy.",
+  },
+  custom: {
+    name: "My own question", count: 3, time: "At your own pace",
+    description: "Ask an open-ended question and choose 1–10 cards.",
+    positions: ["Card 1", "Card 2", "Card 3"],
+    cue: "Keep your question in mind as you draw. You can name each card position yourself.",
+  },
 } as const;
+export function readingPositions(reading: Pick<Reading, "spread" | "cards" | "positions">): string[] {
+  return reading.cards.map((_, i) => reading.positions?.[i]?.trim() ||
+    (spreads[reading.spread].positions as readonly string[])[i] || `Card ${i + 1}`);
+}
+export function readingLabel(reading: {question?: string; hasQuestionInk?: boolean; questionStrokes?: Stroke[]}): string {
+  return reading.question?.trim() || (reading.hasQuestionInk || reading.questionStrokes?.some(s => !s.erase) ? "Handwritten question" : "Daily draw");
+}
 export function localDate() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

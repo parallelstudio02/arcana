@@ -8,11 +8,11 @@ export async function GET(request: Request, context: Context) {
   const { id } = await context.params;
   if (!validId(id)) return json({ error: "Invalid reading." }, 400);
   const row = await auth.db
-    .prepare("SELECT payload,revision FROM readings WHERE id=? AND user_id=?")
+    .prepare("SELECT payload,revision,(SELECT COUNT(*) FROM readings b WHERE b.user_id=readings.user_id AND b.date=readings.date AND b.rowid<=readings.rowid) AS reading_number FROM readings WHERE id=? AND user_id=?")
     .bind(id, auth.user.userId)
-    .first<{ payload: string; revision: number }>();
+    .first<{ payload: string; revision: number; reading_number:number }>();
   return row
-    ? json({ ...JSON.parse(row.payload), revision: row.revision })
+    ? json({questionStrokes:[],positions:[], ...JSON.parse(row.payload), revision: row.revision,readingNumber:row.reading_number })
     : json({ error: "Reading not found." }, 404);
 }
 export async function PUT(request: Request, context: Context) {
@@ -45,7 +45,8 @@ export async function PUT(request: Request, context: Context) {
   const r = parsed.data;
   if (
     r.id !== id ||
-    r.cards.length !== spreads[r.spread].count ||
+    (r.spread !== "custom" && r.cards.length !== spreads[r.spread].count) ||
+    (r.positions.length > 0 && r.positions.length !== r.cards.length) ||
     r.cards.some((c) => c.cardId && !findCard(c.cardId))
   )
     return json({ error: "Check your card selections and spread." }, 400);
@@ -102,7 +103,8 @@ export async function PUT(request: Request, context: Context) {
         409,
       );
   }
-  return json({ revision, updatedAt });
+  const number = await auth.db.prepare("SELECT COUNT(*) AS count FROM readings WHERE user_id=? AND date=? AND rowid <= (SELECT rowid FROM readings WHERE id=? AND user_id=?)").bind(auth.user.userId,r.date,id,auth.user.userId).first<{count:number}>();
+  return json({ revision, updatedAt, readingNumber:number?.count });
 }
 export async function DELETE(request: Request, context: Context) {
   const auth = await authorize(request);

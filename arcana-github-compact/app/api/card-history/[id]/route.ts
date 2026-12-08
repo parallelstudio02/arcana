@@ -23,6 +23,8 @@ export async function GET(
       return {
         id: row.id,
         title: row.title,
+        question: r.question || "",
+        hasQuestionInk: (r.questionStrokes || []).some(s=>!s.erase),
         date: row.date,
         reversed: !!r.cards.find((c) => c.cardId === id)?.reversed,
         impressions: r.impressions.slice(0, 600),

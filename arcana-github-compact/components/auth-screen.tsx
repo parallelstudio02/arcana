@@ -8,7 +8,6 @@ import {
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import { BuddyDrawing } from "./journal-buddy";
 type SetupUser = {
   username: string;
   code: string;
@@ -110,10 +109,6 @@ export default function AuthScreen({
           Local test preview · accounts and readings on this computer only
         </div>
       )}
-      <div className="auth-buddies" aria-hidden="true">
-        <BuddyDrawing kind="dog" />
-        <BuddyDrawing kind="penguin" />
-      </div>
       <section className="auth-card">
         <div className="auth-heading">
           <h1>

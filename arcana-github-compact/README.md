@@ -5,11 +5,13 @@ An iPad-friendly tarot journal for two people, each with a separate private jour
 ## Using the journal
 
 - Sign in with your own username and access code. No ChatGPT sign-in or email account is needed.
-- Choose a daily draw, mind/body/spirit, or situation spread. Draw physical cards, add optional photos, and select upright or reversed.
-- Write first impressions with text, Apple Pencil, or sketches before opening the meanings.
-- Use **Full screen** for a large writing page. Pen, eraser, undo/redo, ink colours, lined/dotted/blank paper, and Move page controls stay available while writing. Save is available inside the writing screen.
-- **Card guide** shows longer meanings immediately, separate upright/reversed personal notes, and reflections from your past readings with that card.
-- Choose Boba the dog, Pip the penguin, or Fern the sprout as a journal buddy. Tap for prompts and reactions. Motion can be paused, and the buddy can be hidden. The operating system's reduced-motion preference is respected. Buddy appearance preferences are device-local and separate for each username.
+- Choose a daily draw, mind/body/spirit, past/present/future, two options/things to consider, or relationship-energy spread. An open-ended custom question supports 1–10 cards and editable position names.
+- Questions support both typing and a separate Pencil writing page. Both versions save together. The reading list includes a private preview of handwritten questions.
+- Readings are grouped by date and numbered in creation order within each day. The list displays the question or Daily draw. Search runs across saved questions, cards, moods, and dates, with paginated history.
+- Write what you feel or think about the card, then open its meanings. The extra reflection fields, reversal explainer, and journal pets have been removed from the interface. Historical saved data remains intact.
+- Tap **Write full screen** for a large paper surface. Blue, black, red, and green inks have visible labels. Pencil/mouse writes; a finger scrolls without ink by default. Finger drawing is optional. Pen, eraser, undo/redo, and paper styles remain available. Committed ink is cached to keep long pages responsive.
+- **Daily learning** starts on Day 1 with Ace of Coins, then progresses through Coins, Cups, Swords, Wands, and Major Arcana, for 78 cards. Each lesson includes upright/reversed meanings and a small practice prompt. Learned checkmarks and their dates sync privately per user, and can be unchecked. Days are lesson numbers, not a calendar lock or streak that resets. No scheduled notifications are enabled.
+- **Card guide** keeps longer meanings and your separate upright/reversed personal notes, plus thoughts from earlier readings with each card.
 - Tap **Save reading** or **Save card notes** to save to the hosted cloud. Sign into the same username on another device to continue. Unsaved changes stay in the current tab; there is no offline sync queue.
 - Export a reading or card note to JSON for a portable backup. Reading exports include photos and vector strokes. This version has no import interface.
 
@@ -56,6 +58,7 @@ node node_modules/typescript/bin/tsc --noEmit
 npm run build
 # Run against an initialized local preview only:
 node scripts/check-journal-api.mjs
+node scripts/check-reading-flow.mjs
 ```
 
 The API checks create disposable local test users only if local setup is unconfigured. They default to a clearly marked development setup key and fake test access codes. Set the JOURNAL*TEST*\* environment variables when using custom local credentials. The script rejects non-loopback targets and never provisions production accounts.
@@ -66,20 +69,10 @@ The app uses React/Vinext on Cloudflare Workers, D1 for account/session/reading/
 
 The GitHub repository contains source code only. The provided GitHub Actions workflow checks types and builds; it does not automatically deploy this Site. GitHub Pages cannot run these server routes or provide the database and private photo storage. Self-hosting requires equivalent Worker bindings and the two setup secrets.
 
-The maintained Sites starter files support local development and packaging. Its optional ChatGPT helper is unused; application authentication uses `lib/auth.ts` and `/api/auth/*`. Local mock ChatGPT authentication is disabled.
+The maintained Sites starter files support local development and packaging. The compact GitHub ZIP omits unused UI starter components and example files; it retains all app and build files. Its root index.html forwards GitHub Pages visitors to the hosted app. Uploading source does not deploy the backend on Pages. Its optional ChatGPT helper is unused; application authentication uses `lib/auth.ts` and `/api/auth/*`. Local mock ChatGPT authentication is disabled.
 
 ## Content and device notes
 
-Meanings are original general tarot learning notes, not reproductions of the deck's guidebook or folklore. Use Yoshi Yoshitani's guidebook for the deck-specific stories. Coins is also known as Pentacles. Card artwork comes from your own photos. The three animated SVG buddies are original interface illustrations.
+Meanings are original general tarot learning notes, not reproductions of the deck's guidebook or folklore. Use Yoshi Yoshitani's guidebook for the deck-specific stories. Coins is also known as Pentacles. Card artwork comes from your own photos.
 
 The enlarged writing page preserves the original handwriting coordinate scale and extends the available vertical space. Existing strokes retain their shape when switching between normal and full-screen views. Full-screen browser drawing and saving have been checked; pressure sensitivity and palm handling still need a real iPad/Apple Pencil check.
-
-
-## Compact GitHub upload
-
-This package omits unused starter UI components, the unused connector-error
-component, example apps, and unused mobile hook and UI generator configuration.
-All tarot journal features, authentication, database migrations, and build files
-are retained. Extract this ZIP and upload all its contents together to the root
-of your repository. Include dotfiles and folders such as `.github` and `.openai`.
-The repository stores source code; uploading it does not deploy the live Site.

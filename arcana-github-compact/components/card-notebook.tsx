@@ -333,7 +333,7 @@ export default function CardNotebook({
         <p className="eyebrow">READING HISTORY</p>
         <h3>From your own readings</h3>
         <p className="history-intro">
-          Your saved first impressions and reflections from readings that
+          Your saved thoughts from readings that
           included {card.name}.
         </p>
         {historyError && (
@@ -346,7 +346,7 @@ export default function CardNotebook({
         ) : !history.length ? (
           <p className="history-empty">
             {signedIn
-              ? "No saved readings with this card yet. Your reflections will gather here as you read."
+              ? "No saved readings with this card yet. Your thoughts will gather here as you read."
               : "Sign in to see your past readings here."}
           </p>
         ) : (
@@ -364,17 +364,11 @@ export default function CardNotebook({
                     {reading.reversed ? "Reversed" : "Upright"}
                   </span>
                 </div>
-                <h4>{reading.title || "A moment with this card"}</h4>
+                <h4>{reading.question?.trim() || (reading.hasQuestionInk ? "Handwritten question" : "Daily draw")}</h4>
                 {reading.impressions && (
                   <div className="history-excerpt">
-                    <strong>My first impressions</strong>
+                    <strong>What I feel or think about this card</strong>
                     <p>{reading.impressions}</p>
-                  </div>
-                )}
-                {reading.reflection && (
-                  <div className="history-excerpt">
-                    <strong>My reflection</strong>
-                    <p>{reading.reflection}</p>
                   </div>
                 )}
                 {reading.hasSketch && (

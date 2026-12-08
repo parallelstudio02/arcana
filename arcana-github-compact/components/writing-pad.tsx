@@ -12,8 +12,8 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import type { Point, Stroke } from "@/lib/journal";
-const colors: Stroke["color"][] = ["#315f68", "#8b6099", "#b16b4e", "#4c738d"];
-const colorNames = ["Teal", "Plum", "Clay", "Blue"];
+const colors: Stroke["color"][] = ["#2563eb", "#161616", "#dc2626", "#15803d"];
+const colorNames = ["Blue", "Black", "Red", "Green"];
 const PAGE_HEIGHT = 1600;
 // Keep the original 1200×700 coordinate scale so old handwriting retains its
 // proportions. The taller page simply permits y values beyond the old edge.
@@ -29,6 +29,8 @@ type Props = {
   feedbackError?: boolean;
   saveLabel?: string;
   storageLabel?: string;
+  label?: string;
+  compact?: boolean;
 };
 export default function WritingPad({
   strokes,
@@ -41,6 +43,8 @@ export default function WritingPad({
   feedbackError = false,
   saveLabel = "Save",
   storageLabel = "Saved",
+  label = "Handwriting & sketches",
+  compact = false,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     dialog = useRef<HTMLDialogElement>(null),
@@ -51,6 +55,8 @@ export default function WritingPad({
     active = useRef<Stroke | null>(null),
     pointer = useRef<number | null>(null),
     frame = useRef<number | null>(null);
+  const fingerScroll = useRef<{id:number;y:number;scroll:number} | null>(null);
+  const inkCache = useRef<{canvas:HTMLCanvasElement; strokes:Stroke[]; w:number; h:number} | null>(null);
   const latest = useRef(strokes);
   latest.current = strokes;
   const onChangeRef = useRef(onChange);
@@ -82,10 +88,9 @@ export default function WritingPad({
     ctx.clearRect(0, 0, box.width, box.height);
     const scale = box.width / 1200;
     el.parentElement?.style.setProperty("--rule-spacing", `${40 * scale}px`);
-    for (const s of [
-      ...latest.current,
-      ...(active.current ? [active.current] : []),
-    ]) {
+    function render(target: CanvasRenderingContext2D, strokesToRender:Stroke[]) {
+    for (const s of strokesToRender) {
+      const ctx=target;
       ctx.globalCompositeOperation = s.erase
         ? "destination-out"
         : "source-over";
@@ -116,6 +121,20 @@ export default function WritingPad({
         ctx.stroke();
       }
     }
+    }
+    let cached=inkCache.current;
+    if(!cached || cached.strokes!==latest.current || cached.w!==w || cached.h!==h) {
+      const backing=cached?.canvas || document.createElement('canvas');
+      backing.width=w; backing.height=h;
+      const backingContext=backing.getContext('2d')!;
+      backingContext.setTransform(ratio,0,0,ratio,0,0);
+      render(backingContext,latest.current);
+      cached={canvas:backing,strokes:latest.current,w,h};
+      inkCache.current=cached;
+    }
+    ctx.globalCompositeOperation='source-over';
+    ctx.drawImage(cached.canvas,0,0,box.width,box.height);
+    if(active.current) render(ctx,[active.current]);
   }
   function schedulePaint() {
     if (frame.current !== null) return;
@@ -202,10 +221,10 @@ export default function WritingPad({
     setExpanded(false);
   }
   const editor = (
-    <div className={`ink-pad writing-pad ${expanded ? "is-expanded" : ""}`}>
+    <div className={`ink-pad writing-pad ${compact ? "compact-pad" : ""} ${expanded ? "is-expanded" : ""}`}>
       <div className="writing-titlebar">
         <div>
-          <strong>Handwriting & sketches</strong>
+          <strong>{label}</strong>
           <span>{dirty ? "Unsaved changes" : storageLabel}</span>
         </div>
         <div className="writing-title-actions">
@@ -242,7 +261,7 @@ export default function WritingPad({
               onClick={() => setExpanded(true)}
             >
               <Maximize2 size={18} />
-              Full screen
+              Write full screen
             </button>
           )}
         </div>
@@ -304,6 +323,7 @@ export default function WritingPad({
               }}
             >
               <span style={{ background: c }} />
+              <small>{colorNames[i]}</small>
             </button>
           ))}
         </div>
@@ -365,7 +385,7 @@ export default function WritingPad({
           aria-pressed={finger}
           onClick={() => setFinger(!finger)}
         >
-          {finger ? "Finger drawing: on" : "Pencil only"}
+          {finger ? "Finger drawing: on" : "Finger drawing: off"}
         </button>
       </div>
       {feedback && (
@@ -387,9 +407,15 @@ export default function WritingPad({
         <div className={`paper paper-${paper}`}>
           <canvas
             ref={canvas}
-            aria-label="Handwriting and sketch area. Use Apple Pencil or a mouse. Use Move page to scroll the paper."
+            aria-label={`${label}. Write with Pencil or a mouse; swipe with a finger to scroll.`}
             style={{ touchAction: move ? "pan-y" : "none" }}
             onPointerDown={(e) => {
+              if(e.pointerType==='pen') fingerScroll.current=null;
+              if(e.pointerType==='touch' && !finger && pointer.current===null && !move) {
+                fingerScroll.current={id:e.pointerId,y:e.clientY,scroll:scroller.current?.scrollTop || 0};
+                e.currentTarget.setPointerCapture(e.pointerId);
+                return;
+              }
               if (
                 move ||
                 pointer.current !== null ||
@@ -410,6 +436,11 @@ export default function WritingPad({
               schedulePaint();
             }}
             onPointerMove={(e) => {
+              if(fingerScroll.current?.id===e.pointerId && scroller.current) {
+                e.preventDefault();
+                scroller.current.scrollTop=fingerScroll.current.scroll+fingerScroll.current.y-e.clientY;
+                return;
+              }
               if (pointer.current !== e.pointerId || !active.current) return;
               e.preventDefault();
               const coalesced = e.nativeEvent.getCoalescedEvents?.();
@@ -421,15 +452,15 @@ export default function WritingPad({
               }
               schedulePaint();
             }}
-            onPointerUp={finish}
-            onPointerCancel={finish}
-            onLostPointerCapture={finish}
+            onPointerUp={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
+            onPointerCancel={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
+            onLostPointerCapture={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
           />
           {!strokes.length && !drawing && (
             <span className="paper-hint">
               <PenLine size={28} />
               <span>Write here with Apple Pencil</span>
-              <small>Use Full screen for more room.</small>
+              <small>Tap Write full screen for more space. Swipe with a finger to scroll.</small>
             </span>
           )}
         </div>
@@ -440,9 +471,9 @@ export default function WritingPad({
             ? "Move mode: swipe to scroll the page. Tap Pen to write."
             : finger
               ? "Write with a finger, Pencil, or mouse."
-              : "Pencil mode: finger touches won’t leave marks."}
+              : "Pencil writes. A finger scrolls without leaving marks."}
         </span>
-        <span>Use Move page to scroll the paper</span>
+        <span>{finger ? "Tap Move page to scroll" : "Choose a color, then write"}</span>
       </div>
     </div>
   );

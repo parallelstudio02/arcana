@@ -63,3 +63,8 @@ export const authSetup = sqliteTable("auth_setup", {
   id: text("id").primaryKey(),
   createdAt: integer("created_at").notNull(),
 });
+export const cardLearning = sqliteTable("card_learning", {
+  userId: text("user_id").notNull(),
+  cardId: text("card_id").notNull(),
+  learnedOn: text("learned_on").notNull(),
+}, table => [primaryKey({columns: [table.userId, table.cardId]})]);

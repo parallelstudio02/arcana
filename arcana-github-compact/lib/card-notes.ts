@@ -14,6 +14,8 @@ export type CardHistory = {
   date: string;
   reversed: boolean;
   impressions: string;
+  question: string;
+  hasQuestionInk: boolean;
   reflection: string;
   hasSketch: boolean;
 };

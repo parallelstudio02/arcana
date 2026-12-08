@@ -24,11 +24,12 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { findCard, tarotCards } from "@/lib/tarot";
-import { localDate, spreads, type Reading, type Summary } from "@/lib/journal";
+import { localDate, spreads, readingPositions, readingLabel, type Reading, type Summary } from "@/lib/journal";
 import InkPad from "./ink-pad";
 import CardNotebook from "./card-notebook";
-import JournalBuddy from "./journal-buddy";
-type View = "home" | "journal" | "learn" | "reading";
+import QuestionInput from "./question-input";
+import DailyLearning from "./daily-learning";
+type View = "home" | "journal" | "learn" | "reading" | "practice";
 type Phase = "draw" | "reflect" | "explore";
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
@@ -75,6 +76,7 @@ export default function Journal({
 }) {
   const [view, setView] = useState<View>("home"),
     [selectedSpread, setSelectedSpread] = useState<Reading["spread"]>("daily"),
+    [customCount, setCustomCount] = useState(3),
     [showAccount, setShowAccount] = useState(false),
     [phase, setPhase] = useState<Phase>("draw"),
     [entry, setEntry] = useState<Reading | null>(null),
@@ -96,6 +98,7 @@ export default function Journal({
     [today, setToday] = useState(""),
     [exporting, setExporting] = useState(false);
   const changes = useRef(0);
+  const listRequest = useRef(0);
   const latestEntry = useRef(entry);
   const accountDialog = useRef<HTMLDialogElement>(null);
   latestEntry.current = entry;
@@ -121,12 +124,19 @@ export default function Journal({
     const t = setTimeout(() => setMessage(""), 4500);
     return () => clearTimeout(t);
   }, [message]);
-  async function loadEntries(cursor?: string) {
+  useEffect(() => {
+    if(view!=="journal" || !signedIn) return;
+    const timer=setTimeout(()=>void loadEntries(undefined,query),250);
+    return ()=>clearTimeout(timer);
+  },[query,view,signedIn]);
+  async function loadEntries(cursor?: string, search=query) {
+    const request=++listRequest.current;
     setLoading(true);
     try {
       const data = await api<{ readings: Summary[]; next: string | null }>(
-        `/api/readings${cursor ? `?before=${encodeURIComponent(cursor)}` : ""}`,
+        `/api/readings?q=${encodeURIComponent(search)}${cursor ? `&before=${encodeURIComponent(cursor)}` : ""}`,
       );
+      if(request!==listRequest.current) return;
       setEntries((old) =>
         cursor ? [...old, ...data.readings] : data.readings,
       );
@@ -134,7 +144,7 @@ export default function Journal({
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if(request===listRequest.current) setLoading(false);
     }
   }
   function update(patch: Partial<Reading>) {
@@ -177,10 +187,12 @@ export default function Journal({
       spread,
       mood: "",
       question: "",
+      questionStrokes: [],
+      positions: [],
       impressions: "",
       reflection: "",
       revealed: false,
-      cards: Array.from({ length: spreads[spread].count }, () => ({
+      cards: Array.from({ length: spread === "custom" ? customCount : spreads[spread].count }, () => ({
         cardId: "",
         reversed: false,
         photo: null,
@@ -225,21 +237,19 @@ export default function Journal({
     const count = changes.current,
       snapshot = entry;
     try {
-      const result = await api<{ revision: number }>(
+      const result = await api<{ revision: number; readingNumber:number }>(
         `/api/readings/${entry.id}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...entry,
-            title:
-              entry.title ||
-              `${spreads[entry.spread].name} · ${formatDate(entry.date)}`,
+            title: entry.title,
           }),
         },
       );
       setEntry((old) =>
-        old?.id === snapshot.id ? { ...old, revision: result.revision } : old,
+        old?.id === snapshot.id ? { ...old, revision: result.revision, readingNumber:result.readingNumber } : old,
       );
       setDirty(changes.current !== count);
       window.dispatchEvent(new Event("arcana:saved"));
@@ -344,18 +354,22 @@ export default function Journal({
     setMenu(false);
     setQuery("");
     setError("");
-    if (v === "journal" && signedIn) void loadEntries();
+    if (v === "journal" && signedIn) void loadEntries(undefined, "");
     window.scrollTo(0, 0);
   }
   const complete = !!entry && entry.cards.every((c) => !!c.cardId),
     hasImpression =
       !!entry &&
       (!!entry.impressions.trim() || entry.strokes.some((s) => !s.erase));
-  const filtered = entries.filter((e) =>
-    `${e.title} ${e.cards.map((id) => findCard(id)?.name || "").join(" ")} ${e.mood} ${e.date}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+  const filtered = entries;
+  const groups = Object.entries(filtered.reduce<Record<string,Summary[]>>((all,reading)=>{
+    (all[reading.date] ||= []).push(reading); return all;
+  },{}));
+  function openStudy(id:string) {
+    if(!canLeaveCardNote()) return;
+    setStudyId(id); setStudyReversed(false); navigate("learn");
+    requestAnimationFrame(()=>document.getElementById("study-card")?.scrollIntoView({block:"start"}));
+  }
   const study = findCard(studyId)!;
   return (
     <div className="app-shell">
@@ -394,6 +408,7 @@ export default function Journal({
               { v: "home", name: "Overview", Icon: Sun },
               { v: "journal", name: "Readings", Icon: BookOpen },
               { v: "learn", name: "Card guide", Icon: Library },
+              { v: "practice", name: "Daily learning", Icon: Check },
             ] as const
           ).map(({ v, name, Icon }) => (
             <button
@@ -444,7 +459,7 @@ export default function Journal({
                 ? "Readings"
                 : view === "learn"
                   ? "Card guide"
-                  : "Reading"}
+                  : view === "practice" ? "Daily learning" : "Reading"}
           </span>
           <button
             className="account-status"
@@ -497,10 +512,6 @@ export default function Journal({
               <span>{message}</span>
             </div>
           )}
-          <JournalBuddy
-            username={username}
-            context={view === "reading" ? phase : view}
-          />
           {view === "home" && (
             <section className="journal-dashboard">
               <div className="dashboard-heading">
@@ -535,7 +546,7 @@ export default function Journal({
                         ? "Continue your unsaved reading"
                         : "Reopen your current reading"}
                     </strong>
-                    <small>{entry.title || spreads[entry.spread].name}</small>
+                    <small>{readingLabel(entry)}</small>
                   </span>
                   <span>Continue</span>
                 </button>
@@ -560,10 +571,11 @@ export default function Journal({
                         detail: "3 cards",
                       },
                       {
-                        id: "situation",
-                        label: "A specific question",
-                        detail: "3 cards",
+                        id: "past", label: "Past, present & future", detail: "3 cards",
                       },
+                      { id: "options", label: "Option 1 / option 2", detail: "3 cards" },
+                      { id: "connection", label: "My energy / connection / partner", detail: "3 cards" },
+                      { id: "custom", label: "My own question", detail: "Choose 1–10 cards" },
                     ] as const
                   ).map((option) => (
                     <label
@@ -582,6 +594,11 @@ export default function Journal({
                     </label>
                   ))}
                 </fieldset>
+                {selectedSpread === "custom" && <label className="custom-count field">How many cards?
+                  <select aria-label="Number of cards" value={customCount} onChange={e=>setCustomCount(Number(e.target.value))}>
+                    {Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1} {i===0?'card':'cards'}</option>)}
+                  </select>
+                </label>}
                 <div className="spread-preview">
                   <div className="spread-preview-heading">
                     <h3>{spreads[selectedSpread].name}</h3>
@@ -589,7 +606,7 @@ export default function Journal({
                   </div>
                   <p>{spreads[selectedSpread].description}</p>
                   <ol className="spread-position-preview">
-                    {spreads[selectedSpread].positions.map((position, i) => (
+                    {(selectedSpread === "custom" ? Array.from({length:customCount},(_,i)=>`Card ${i+1}`) : spreads[selectedSpread].positions).map((position, i) => (
                       <li key={position}>
                         <span>{i + 1}</span>
                         {position}
@@ -611,53 +628,7 @@ export default function Journal({
                   </div>
                 </div>
               </section>
-              <section className="dashboard-recent">
-                <div className="dashboard-section-heading">
-                  <h2>Recent readings</h2>
-                  <button
-                    className="text-button"
-                    onClick={() => navigate("journal")}
-                  >
-                    View all readings
-                  </button>
-                </div>
-                {loading ? (
-                  <p className="dashboard-empty">Loading readings…</p>
-                ) : entries.length ? (
-                  <div className="recent-reading-list">
-                    {entries.slice(0, 4).map((reading) => (
-                      <button key={reading.id} onClick={() => open(reading.id)}>
-                        <span className="recent-reading-icon">
-                          <BookOpen size={22} />
-                        </span>
-                        <span>
-                          <strong>
-                            {reading.title || spreads[reading.spread].name}
-                          </strong>
-                          <small>
-                            {reading.cards
-                              .map((id) => findCard(id)?.name)
-                              .filter(Boolean)
-                              .join(" · ") || "Cards not selected yet"}
-                          </small>
-                        </span>
-                        <time>{formatDate(reading.date)}</time>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="dashboard-empty">
-                    <BookOpen size={26} />
-                    <div>
-                      <strong>No readings yet</strong>
-                      <p>
-                        Start with one card above. Your saved readings will
-                        appear here.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </section>
+              <section className="learning-invite"><div><h2>Learn one card today</h2><p>Start with Coins, then Cups, Swords, Wands, and the Major Arcana. Check off each card as you learn.</p></div><button className="secondary" onClick={()=>navigate("practice")}>Open daily learning</button></section>
               <details className="beginner-help">
                 <summary>New to tarot? Start here</summary>
                 <ol>
@@ -703,7 +674,7 @@ export default function Journal({
                 <Search size={20} />
                 <input
                   aria-label="Search journal"
-                  placeholder="Search a title, card, mood, or date…"
+                  placeholder="Search a question, card, mood, or date…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -714,31 +685,8 @@ export default function Journal({
                   <h2>Opening your journal…</h2>
                 </div>
               ) : filtered.length ? (
-                <div className="entry-grid">
-                  {filtered.map((e) => (
-                    <button
-                      className="entry-card"
-                      key={e.id}
-                      onClick={() => open(e.id)}
-                      disabled={loading || saving}
-                    >
-                      <div className="entry-card-top">
-                        <BookOpen size={22} />
-                        <span>{formatDate(e.date)}</span>
-                      </div>
-                      <h3>{e.title || spreads[e.spread].name}</h3>
-                      <p>
-                        {e.cards
-                          .map((id) => findCard(id)?.name)
-                          .filter(Boolean)
-                          .join(" · ") || "A reading in progress"}
-                      </p>
-                      <div className="entry-meta">
-                        <span>{spreads[e.spread].name}</span>
-                        {e.mood && <span>{e.mood}</span>}
-                      </div>
-                    </button>
-                  ))}
+                <div className="reading-date-list">
+                  {groups.map(([date,readings])=><section className="reading-date-group" key={date}><h2><time dateTime={date}>{formatDate(date)}</time></h2><ol className="reading-rows">{readings.map(e=><li key={e.id}><button onClick={()=>open(e.id)} disabled={loading || saving}><span className="reading-number">Reading {e.readingNumber}</span><span className="reading-row-main"><strong>{readingLabel(e)}</strong>{e.hasQuestionInk && <img className="question-thumbnail" src={`/api/readings/${e.id}/question`} alt="Your handwritten question" loading="lazy"/>}<small>{e.cards.map(id=>findCard(id)?.name).filter(Boolean).join(" · ") || "Cards not selected yet"}</small></span><span className="reading-row-spread">{spreads[e.spread].name}</span><ChevronLeft className="reading-row-chevron" size={18}/></button></li>)}</ol></section>)}
                 </div>
               ) : (
                 <div className="empty-state">
@@ -748,7 +696,7 @@ export default function Journal({
                   </h2>
                   <p>
                     {query
-                      ? "Try another card name, title, or date."
+                      ? "Try another question, card name, or date."
                       : "Save your first reading and return to it whenever you like."}
                   </p>
                   {!query && (
@@ -818,14 +766,8 @@ export default function Journal({
                 <p className="eyebrow">
                   {spreads[entry.spread].name.toUpperCase()}
                 </p>
-                <input
-                  className="reading-title"
-                  aria-label="Reading title"
-                  maxLength={160}
-                  placeholder="Untitled reading"
-                  value={entry.title}
-                  onChange={(e) => update({ title: e.target.value })}
-                />
+                <h1>{formatDate(entry.date)}</h1>
+                <p className="reading-sequence">{entry.readingNumber ? `Reading ${entry.readingNumber}` : "New reading"}</p>
                 <div className="reading-details">
                   <label>
                     Date{" "}
@@ -836,7 +778,6 @@ export default function Journal({
                       onChange={(e) => update({ date: e.target.value })}
                     />
                   </label>
-                  <span>Tarot of the Divine</span>
                 </div>
               </div>
               <nav className="phase-tabs" aria-label="Reading steps">
@@ -845,7 +786,7 @@ export default function Journal({
                     { id: "draw", label: "Cards", Icon: Camera },
                     {
                       id: "reflect",
-                      label: "Notes",
+                      label: "What I feel or think about this card",
                       Icon: PenLine,
                     },
                     {
@@ -886,19 +827,7 @@ export default function Journal({
                     </div>
                   </div>
                   <div className="intention-row">
-                    <label className="field">
-                      Question or intention
-                      <span className="optional">
-                        An intention or open-ended question, if you have one
-                      </span>
-                      <textarea
-                        rows={2}
-                        maxLength={4000}
-                        placeholder="What would help me approach today with more care?"
-                        value={entry.question}
-                        onChange={(e) => update({ question: e.target.value })}
-                      />
-                    </label>
+                    <QuestionInput text={entry.question} strokes={entry.questionStrokes || []} onText={question=>update({question})} onStrokes={questionStrokes=>update({questionStrokes})} onSave={save} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/>
                     <fieldset className="mood-field">
                       <legend>How do you feel today?</legend>
                       <div className="mood-options">
@@ -929,7 +858,7 @@ export default function Journal({
                       <article className="draw-card" key={i}>
                         <p className="position-label">
                           <span>{String(i + 1).padStart(2, "0")}</span>
-                          {spreads[entry.spread].positions[i]}
+                          {entry.spread === "custom" ? <input aria-label={`Card ${i+1} position`} maxLength={120} value={entry.positions?.[i] || ""} placeholder={`Card ${i+1} — optional position`} onChange={e=>update({positions:entry.cards.map((_,n)=>n===i?e.target.value:(entry.positions?.[n] || ""))})}/> : readingPositions(entry)[i]}
                         </p>
                         <div
                           className={`photo-area ${c.photo ? "has-photo" : ""}`}
@@ -1054,8 +983,7 @@ export default function Journal({
                   <div className="step-footer">
                     <p>
                       Photos are optional. Choose each card to continue.
-                      <br />
-                      <span>Coins is also known as Pentacles.</span>
+
                     </p>
                     <button
                       className="primary"
@@ -1077,7 +1005,7 @@ export default function Journal({
                       <PenLine size={22} />
                     </span>
                     <div>
-                      <h2>Your first impressions</h2>
+                      <h2>What I feel or think about this card</h2>
                       <p>
                         There’s no right answer. Let the image start a
                         conversation, in words or in sketches.
@@ -1119,7 +1047,7 @@ export default function Journal({
                               </strong>
                               <small>
                                 {c.reversed ? "Reversed" : "Upright"} ·{" "}
-                                {spreads[entry.spread].positions[i]}
+                                {readingPositions(entry)[i]}
                               </small>
                             </div>
                           </div>
@@ -1128,7 +1056,7 @@ export default function Journal({
                     </aside>
                     <div className="reflection-main">
                       <label className="field">
-                        My first impressions
+                        What I feel or think about this card
                         <span className="optional">
                           Type here, or use the handwriting page below
                         </span>
@@ -1207,7 +1135,7 @@ export default function Journal({
                       return card ? (
                         <article className="meaning-card" key={i}>
                           <p className="eyebrow">
-                            {spreads[entry.spread].positions[i]}
+                            {readingPositions(entry)[i]}
                           </p>
                           <div className="meaning-card-heading">
                             {c.photo && (
@@ -1227,47 +1155,16 @@ export default function Journal({
                           <p className="card-meaning">
                             {c.reversed ? card.reversed : card.upright}
                           </p>
-                          <div className="meaning-prompt">
-                            <span>REFLECTION QUESTION</span>
-                            <p>{card.prompt}</p>
-                          </div>
                         </article>
                       ) : null;
                     })}
                   </div>
-                  {entry.cards.some((c) => c.reversed) && (
-                    <p className="reversal-note">
-                      <RotateCcw size={18} />
-                      Reversed doesn’t automatically mean negative. It can
-                      suggest inward energy, a delay, an imbalance, or a
-                      different emphasis.
-                    </p>
-                  )}
-                  <label className="field closing-reflection">
-                    My reflection
-                    <span className="optional">
-                      What matched your first impression? What surprised you?
-                      Name one gentle action.
-                    </span>
-                    <textarea
-                      rows={5}
-                      maxLength={20000}
-                      placeholder="What did you learn? Is there anything you want to try or revisit?"
-                      value={entry.reflection}
-                      onChange={(e) => update({ reflection: e.target.value })}
-                    />
-                  </label>
-                  <p className="guide-note">
-                    These are original, general tarot learning notes. For the
-                    folklore and deck-specific stories in Tarot of the Divine,
-                    pair your card with Yoshi Yoshitani’s guidebook.
-                  </p>
                   <div className="step-footer">
                     <button
                       className="text-button"
                       onClick={() => setPhase("reflect")}
                     >
-                      <PenLine size={17} /> Revisit my first impressions
+                      <PenLine size={17} /> Revisit what I feel or think
                     </button>
                     <button
                       className="primary"
@@ -1292,6 +1189,7 @@ export default function Journal({
               )}
             </section>
           )}
+          {view === "practice" && <DailyLearning onOpenCard={openStudy} expanded/>}
           {view === "learn" && (
             <section className="learn-view">
               <div className="page-heading">
@@ -1368,7 +1266,7 @@ export default function Journal({
                     )}
                   </div>
                 </aside>
-                <article className="study-card">
+                <article className="study-card" id="study-card">
                   <p className="eyebrow">{study.suit}</p>
                   <h2>{study.name}</h2>
                   <div className="study-intuition">
@@ -1407,10 +1305,6 @@ export default function Journal({
                   <p className="card-meaning">
                     {studyReversed ? study.reversed : study.upright}
                   </p>
-                  <div className="meaning-prompt">
-                    <span>REFLECTION QUESTION</span>
-                    <p>{study.prompt}</p>
-                  </div>
                   <CardNotebook
                     card={study}
                     reversed={studyReversed}
@@ -1420,20 +1314,6 @@ export default function Journal({
                     onBusyChange={setCardNoteBusy}
                     onOpenReading={open}
                   />
-                  <div className="study-note">
-                    <h3>A reversal is another perspective.</h3>
-                    <p>
-                      An upside-down card can point to energy that’s internal,
-                      blocked, delayed, or out of balance. Use the image, spread
-                      position, and your own experience to explore it.
-                    </p>
-                  </div>
-                  <p className="guide-note">
-                    General tarot notes, written for learning. Refer to your
-                    Tarot of the Divine guidebook for the deck’s particular
-                    folklore and stories. Coins is also commonly called
-                    Pentacles.
-                  </p>
                 </article>
               </div>
             </section>
@@ -1446,7 +1326,7 @@ export default function Journal({
             >
               Account & saving
             </button>
-            <span className="app-version">Turquoise edition · 3</span>
+            <span className="app-version">Turquoise edition · 5</span>
           </footer>
           <dialog
             ref={accountDialog}
