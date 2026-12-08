@@ -1,0 +1,369 @@
+.buddy-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 17px 20px;
+  margin-bottom: 27px;
+  background: #e4f0f0;
+  border: 1px solid #bdd7db;
+  border-radius: 10px;
+  position: relative;
+}
+.buddy-character {
+  position: relative;
+  width: 112px;
+  height: 118px;
+  flex: 0 0 112px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+.buddy-character:hover {
+  background: #d6e9e9;
+}
+.buddy-character > svg {
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+}
+.buddy-body {
+  transform-origin: center bottom;
+  animation: buddyFloat 4.8s ease-in-out infinite;
+}
+.buddy-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: buddyBlink 6s ease-in-out infinite;
+}
+.buddy-leaves {
+  transform-origin: 75px 75px;
+  animation: leafSway 5s ease-in-out infinite;
+}
+.buddy-wave {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.buddy-character:hover .buddy-wave,
+.is-reacting .buddy-character .buddy-wave {
+  animation: buddyWave 0.45s ease-in-out 3;
+}
+.is-reacting .buddy-character > svg > .buddy-body {
+  animation: buddyBounce 0.7s ease-in-out 2;
+}
+.buddy-heart {
+  position: absolute;
+  right: 2px;
+  top: 9px;
+  color: #cd8f98;
+  font-size: 22px;
+  animation: heartRise 1.4s ease-out both;
+  pointer-events: none;
+}
+.buddy-message {
+  flex: 1;
+  min-width: 0;
+}
+.buddy-message > p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.buddy-message strong {
+  font-size: 16px;
+  font-weight: 650;
+  color: #3e737d;
+}
+.buddy-message > p > span {
+  font-size: 12px;
+  color: #6b919c;
+}
+.buddy-speech {
+  font-size: 15px;
+  line-height: 1.75;
+  color: #527e8c;
+  max-width: 560px;
+}
+.buddy-message > .text-button {
+  font-size: 13px;
+  min-height: 32px;
+  margin-top: 7px;
+  padding: 4px 0;
+}
+.buddy-options {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+}
+.buddy-choice {
+  display: flex;
+  gap: 6px;
+}
+.buddy-choice > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  min-height: 75px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 5px;
+  font-size: 12px;
+  color: #6a909c;
+}
+.buddy-choice > button > svg {
+  width: 45px;
+  height: 45px;
+}
+.buddy-choice > button.selected {
+  background: #f5faf9;
+  border-color: #9fc5ce;
+}
+.buddy-choice > button:hover {
+  background: #d7eaea;
+}
+.buddy-choice .buddy-body,
+.buddy-choice .buddy-eyes,
+.buddy-choice .buddy-wave,
+.buddy-choice .buddy-leaves {
+  animation: none;
+}
+.buddy-small-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.buddy-small-controls > button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  min-height: 30px;
+  color: #6d929e;
+}
+.buddy-small-controls > button:hover {
+  text-decoration: underline;
+}
+.buddy-hidden-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -15px;
+  margin-bottom: 8px;
+}
+.buddy-hidden-row > .text-button {
+  font-size: 12px;
+  min-height: 30px;
+}
+.motion-off * {
+  animation: none !important;
+}
+.auth-buddies {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0;
+  height: 108px;
+  margin: -9px 15px -8px 0;
+  pointer-events: none;
+}
+.auth-buddies > svg {
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+}
+.auth-buddies > svg:last-child {
+  margin-left: -13px;
+  margin-top: 5px;
+}
+.setup-page .auth-buddies {
+  margin-top: -55px;
+}
+.auth-brand {
+  position: relative;
+  z-index: 1;
+}
+@keyframes buddyFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes buddyBlink {
+  0%,
+  41%,
+  45%,
+  100% {
+    transform: scaleY(1);
+  }
+  43% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes buddyWave {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes buddyBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-7px);
+  }
+  65% {
+    transform: translateY(1px);
+  }
+}
+@keyframes leafSway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes heartRise {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-25px) scale(1.1);
+  }
+}
+@media (max-width: 1023px) {
+  .sidebar {
+    visibility: hidden;
+  }
+  .sidebar.visible {
+    visibility: visible;
+  }
+  .buddy-bar {
+    gap: 15px;
+    padding: 15px;
+  }
+  .buddy-character {
+    width: 99px;
+    flex-basis: 99px;
+    height: 104px;
+  }
+  .buddy-character > svg {
+    width: 99px;
+    height: 99px;
+  }
+  .buddy-choice > button {
+    width: 51px;
+    min-height: 65px;
+  }
+  .buddy-choice > button > svg {
+    width: 38px;
+    height: 38px;
+  }
+}
+@media (max-width: 650px) {
+  .buddy-bar {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    gap: 10px 12px;
+    padding: 14px;
+    margin-bottom: 24px;
+  }
+  .buddy-character {
+    width: 84px;
+    height: 96px;
+  }
+  .buddy-character > svg {
+    width: 88px;
+    height: 88px;
+  }
+  .buddy-message > p {
+    display: block;
+    margin-bottom: 5px;
+  }
+  .buddy-message > p > span {
+    display: block;
+    font-size: 11px;
+    margin-top: 1px;
+  }
+  .buddy-speech {
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .buddy-message strong {
+    font-size: 15px;
+  }
+  .buddy-message > .text-button {
+    font-size: 12px;
+    margin-top: 3px;
+  }
+  .buddy-options {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-top: 1px solid #c8dfe3;
+    padding-top: 8px;
+  }
+  .buddy-choice > button {
+    flex-direction: row;
+    width: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .buddy-choice > button > svg {
+    width: 31px;
+    height: 31px;
+  }
+  .buddy-choice {
+    gap: 3px;
+  }
+  .buddy-small-controls {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .buddy-small-controls > button {
+    font-size: 11px;
+    min-height: 30px;
+  }
+  .auth-buddies {
+    height: 100px;
+    margin-right: 0;
+  }
+  .auth-buddies > svg {
+    width: 103px;
+    height: 103px;
+  }
+  .setup-page .auth-buddies {
+    margin-top: -10px;
+  }
+  .buddy-heart {
+    font-size: 18px;
+    right: -1px;
+    top: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .buddy-bar *,
+  .auth-buddies * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
