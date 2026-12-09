@@ -12,7 +12,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import type { Stroke } from "@/lib/journal";
-import { drawInk, inputSamples, samplePoint, smoothPoint, type InkFeel } from "@/lib/ink-engine";
+import { drawInk, inputSamples, samplePoint, appendDirectPoint, listenForInk } from "@/lib/ink-engine";
 const colors: Stroke["color"][] = ["#2563eb", "#161616", "#dc2626", "#15803d"];
 const colorNames = ["Blue", "Black", "Red", "Green"];
 
@@ -63,8 +63,6 @@ export default function WritingPad({
   onChangeRef.current = onChange;
   const [color, setColor] = useState<Stroke["color"]>(colors[0]),
     [size, setSize] = useState(5),
-    [feel, setFeel] = useState<InkFeel>("balanced"),
-    [preferenceReady, setPreferenceReady] = useState(false),
     [erase, setErase] = useState(false),
     [finger, setFinger] = useState(false),
     [move, setMove] = useState(false),
@@ -72,16 +70,6 @@ export default function WritingPad({
     [redo, setRedo] = useState<Stroke[]>([]),
     [paper, setPaper] = useState("ruled"),
     [drawing, setDrawing] = useState(false);
-  useEffect(() => {
-    try {
-      const saved=localStorage.getItem("arcana-ink-feel");
-      if(saved === "direct" || saved === "balanced" || saved === "steady") setFeel(saved);
-    } catch {}
-    setPreferenceReady(true);
-  },[]);
-  useEffect(() => {
-    if(preferenceReady) try {localStorage.setItem("arcana-ink-feel",feel);} catch {}
-  },[feel,preferenceReady]);
   function paint() {
     const el=canvas.current;
     if(!el) return;
@@ -91,7 +79,7 @@ export default function WritingPad({
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const current=rendered.current;
     if(current?.element===el && current.w===w && current.h===h && current.strokes===latest.current) return;
-    const ctx=el.getContext("2d",{desynchronized:true});
+    const ctx=el.getContext("2d");
     if(!ctx) return;
     if(el.width!==w || el.height!==h) {el.width=w;el.height=h;}
     ctx.setTransform(ratio,0,0,ratio,0,0);
@@ -117,17 +105,22 @@ export default function WritingPad({
     paintedPoints.current=stroke.points.length;
   }
   function appendSamples(event:PointerEvent, terminal=false) {
-    const stroke=active.current, el=canvas.current;
-    if(!stroke || !el) return;
-    // Read layout once for this entire batch, rather than once per sample.
+    const el=canvas.current;
+    if(!active.current || !el) return;
     const rect=el.getBoundingClientRect();
     if(!rect.width) return;
     for(const sample of terminal ? [event] : inputSamples(event)) {
+      const stroke=active.current!;
       const previous=stroke.points[stroke.points.length-1];
       const raw=samplePoint(sample,rect,previous,terminal);
-      const next=smoothPoint(raw,previous,rect.width,stroke.erase ? "direct" : feel,terminal);
-      if(previous && Math.abs(next.x-previous.x)<1e-7 && Math.abs(next.y-previous.y)<1e-7 && Math.abs(next.p-previous.p)<1e-4) continue;
-      if(stroke.points.length<12000) stroke.points.push(next);
+      const result=appendDirectPoint(stroke,raw);
+      if(result.completed) {
+        drawPending(rect.width);
+        commit([...latest.current,result.completed],true);
+        active.current=result.stroke;
+        // The shared endpoint is already on the canvas.
+        paintedPoints.current=1;
+      }
     }
     // Paint within the input event. No full-page copy or extra animation frame.
     drawPending(rect.width);
@@ -199,6 +192,18 @@ export default function WritingPad({
       setRedo([]);
     }
   }
+  useEffect(()=>{
+    const stop=listenForInk(window,{
+      isActive:id=>pointer.current===id && !!active.current,
+      isWriting:()=>!!active.current,
+      move:event=>{if(event.pointerType==='pen') lastPenAt.current=performance.now();appendSamples(event);},
+      end:(event,terminal)=>{if(terminal) appendSamples(event,true);finish();},
+      interrupt:finish,
+    });
+    const hidden=()=>{if(document.hidden) finish();};
+    document.addEventListener('visibilitychange',hidden);
+    return ()=>{stop();document.removeEventListener('visibilitychange',hidden);finish();};
+  },[expanded]);
   function close() {
     finish();
     setExpanded(false);
@@ -322,14 +327,6 @@ export default function WritingPad({
             <option value={8}>Bold</option>
           </select>
         </label>
-        <label className="pen-width ink-feel">
-          Smoothing
-          <select aria-label="Ink smoothing" value={feel} onChange={e=>{finish();setFeel(e.target.value as InkFeel);}}>
-            <option value="direct">Direct</option>
-            <option value="balanced">Balanced</option>
-            <option value="steady">Steady</option>
-          </select>
-        </label>
         <div className="tool-group history-tools">
           <button
             className="tool"
@@ -401,11 +398,11 @@ export default function WritingPad({
             aria-label={`${label}. Write with Pencil or a mouse; swipe with a finger to scroll.`}
             style={{ touchAction: move ? "pan-y" : "none" }}
             onPointerDown={(e) => {
-              if(e.pointerType==='pen') {fingerScroll.current=null;lastPenAt.current=performance.now();}
+              if(e.pointerType==='pen') {if(active.current) finish();fingerScroll.current=null;lastPenAt.current=performance.now();}
               if(e.pointerType==='touch' && !finger && pointer.current===null && !move) {
                 if(performance.now()-lastPenAt.current<300 || e.width>60 || e.height>60) return;
                 fingerScroll.current={id:e.pointerId,y:e.clientY,scroll:scroller.current?.scrollTop || 0};
-                e.currentTarget.setPointerCapture(e.pointerId);
+                try {e.currentTarget.setPointerCapture(e.pointerId);} catch {}
                 return;
               }
               if (
@@ -417,13 +414,14 @@ export default function WritingPad({
                 return;
               e.preventDefault();
               pointer.current = e.pointerId;
-              e.currentTarget.setPointerCapture(e.pointerId);
               active.current = {
                 color,
                 size,
                 erase: erase || e.button === 5,
                 points: [samplePoint(e.nativeEvent,e.currentTarget.getBoundingClientRect())],
               };
+              // Keep tracking through window listeners even if capture fails.
+              try {e.currentTarget.setPointerCapture(e.pointerId);} catch {}
               paintedPoints.current=0;
               setDrawing(true);
               drawPending();
@@ -434,14 +432,12 @@ export default function WritingPad({
                 scroller.current.scrollTop=fingerScroll.current.scroll+fingerScroll.current.y-e.clientY;
                 return;
               }
-              if (pointer.current !== e.pointerId || !active.current) return;
-              e.preventDefault();
-              if(e.pointerType==='pen') lastPenAt.current=performance.now();
-              appendSamples(e.nativeEvent);
+
             }}
-            onPointerUp={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) {appendSamples(e.nativeEvent,true);finish();}}}
-            onPointerCancel={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
-            onLostPointerCapture={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
+            onPointerUp={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null;}}
+            onPointerCancel={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null;}}
+            onLostPointerCapture={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null;}}
+            onContextMenu={e=>e.preventDefault()}
           />
           {!strokes.length && !drawing && (
             <span className="paper-hint">
@@ -460,7 +456,7 @@ export default function WritingPad({
               ? "Write with a finger, Pencil, or mouse."
               : "Pencil writes. A finger scrolls without leaving marks."}
         </span>
-        <span>{feel === "direct" ? "Direct: follows your tip closely" : feel === "steady" ? "Steady: more smoothing for small shakes" : "Balanced: light smoothing, close to your tip"}</span>
+        <span>Direct ink · No smoothing</span>
       </div>
     </div>
   );

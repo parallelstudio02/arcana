@@ -525,6 +525,7 @@ export default function Journal({
               </a>
             </div>
           )}
+          <div className="journal-alerts">
           {error && (
             <div className="notice error" role="alert">
               <span>{error}</span>
@@ -543,6 +544,7 @@ export default function Journal({
               <span>{message}</span>
             </div>
           )}
+          </div>
           {view === "home" && (
             <section className="journal-dashboard">
               <div className="dashboard-heading">
@@ -1356,7 +1358,7 @@ export default function Journal({
             >
               Account & saving
             </button>
-            <span className="app-version">Turquoise edition · 7</span>
+            <span className="app-version">Turquoise edition · 8</span>
           </footer>
           <dialog
             ref={accountDialog}

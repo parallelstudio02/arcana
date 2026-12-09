@@ -23,7 +23,6 @@
 .meaning-my-notes .question-heading p { font-size:15px; line-height:1.7; max-width:580px; }
 .meaning-card { scroll-margin-top:85px; }
 .meaning-photo-actions { max-width:420px; margin:18px 0; }
-.ink-feel { min-height:44px; }
 .general-notes-view { max-width:1100px; margin:0 auto; }
 .general-note-actions { position:sticky; top:64px; z-index:12; display:flex; align-items:center; gap:12px; padding:15px 18px; margin-bottom:23px; background:#fffffffa; border:1px solid var(--line); border-radius:8px; box-shadow:0 3px 12px #315f6808; }
 .general-note-actions > span { flex:1; font-size:15px; color:var(--muted); }
@@ -84,6 +83,10 @@
 .writing-pad .writing-titlebar { padding:17px 18px; }
 .writing-pad .writing-title-actions .secondary { min-height:48px; color:#276c75; border:1px solid #7fa9b3; background:#f4fafb; }
 .writing-pad .ink-toolbar { gap:11px; }
+.writing-pad { position:relative; }
+.writing-pad > .writing-feedback { position:absolute; left:16px; right:16px; bottom:64px; z-index:5; margin:0; border:1px solid #a4c9d2; border-radius:7px; box-shadow:0 4px 18px #263f4320; pointer-events:none; }
+.journal-alerts { position:fixed; top:76px; right:28px; width:min(560px,calc(100vw - 56px)); z-index:24; display:grid; gap:10px; pointer-events:none; }
+.journal-alerts > .notice { margin:0; box-shadow:0 4px 18px #263f4320; pointer-events:auto; }
 .paper canvas { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .paper-footer { font-size:14px; }
 .custom-count { max-width:270px; margin-bottom:22px; }

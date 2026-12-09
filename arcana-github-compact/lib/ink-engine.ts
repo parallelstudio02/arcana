@@ -1,6 +1,5 @@
 import type { Point, Stroke } from "./journal";
 
-export type InkFeel = "direct" | "balanced" | "steady";
 export type PaperRect = { left: number; top: number; width: number };
 type Sample = { clientX: number; clientY: number; pressure: number; pointerType: string };
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
@@ -9,7 +8,7 @@ const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(h
 export function samplePoint(sample: Sample, rect: PaperRect, previous?: Point, terminal = false): Point {
   const p = sample.pointerType === "pen"
     ? terminal ? previous?.p ?? 0.35
-      : sample.pressure > 0 ? clamp(sample.pressure, 0.05, 1) : previous?.p ?? 0.35
+      : sample.pressure > 0 ? clamp(sample.pressure, 0, 1) : previous?.p ?? 0.35
     : 0.5;
   return {
     x: clamp((sample.clientX - rect.left) / rect.width, 0, 1),
@@ -18,23 +17,16 @@ export function samplePoint(sample: Sample, rect: PaperRect, previous?: Point, t
   };
 }
 
-// A small, bounded filter reduces hand tremor without a long trailing line.
-// Fast movement and the final pen-up point stay at the actual sample location.
-export function smoothPoint(raw: Point, previous: Point | undefined, width: number, feel: InkFeel, terminal = false): Point {
-  if (!previous || terminal || feel === "direct") return raw;
-  const dx = (raw.x - previous.x) * width;
-  const dy = (raw.y - previous.y) * width * 700 / 1200;
-  const distance = Math.hypot(dx, dy);
-  const alpha = feel === "steady"
-    ? 0.35 + 0.65 * Math.min(distance / 10, 1)
-    : 0.65 + 0.35 * Math.min(distance / 5, 1);
-  const maxLag = feel === "steady" ? 2.5 : 1.25;
-  const weight = distance ? Math.max(alpha, 1 - maxLag / distance) : 1;
-  return {
-    x: previous.x + (raw.x - previous.x) * weight,
-    y: previous.y + (raw.y - previous.y) * weight,
-    p: previous.p + (raw.p - previous.p) * 0.3,
-  };
+// Preserve every distinct measured point. Split a long physical stroke into
+// overlapping storage chunks rather than silently dropping the rest of it.
+export function appendDirectPoint(stroke: Stroke, point: Point): {stroke:Stroke;completed:Stroke|null} {
+  const last=stroke.points[stroke.points.length-1];
+  if(last && last.x===point.x && last.y===point.y && last.p===point.p) return {stroke,completed:null};
+  if(stroke.points.length>=12000) {
+    return {completed:stroke,stroke:{...stroke,points:[last,point]}};
+  }
+  stroke.points.push(point);
+  return {stroke,completed:null};
 }
 
 // from is the count of points already painted, so live work is proportional
@@ -70,6 +62,43 @@ export function drawInk(ctx: CanvasRenderingContext2D, stroke: Stroke, width: nu
 export function inputSamples(event: PointerEvent): PointerEvent[] {
   // Some browsers omit this API or return an empty list. Process one source,
   // never both the coalesced samples and their parent event.
-  const samples = event.getCoalescedEvents?.();
-  return samples?.length ? samples : [event];
+  try {
+    const samples = event.getCoalescedEvents?.();
+    return samples?.length ? samples : [event];
+  } catch {return [event];}
+}
+
+// Window capture is a fallback when the browser releases element capture or
+// the tip leaves the paper. Losing capture alone is not a pen-up event.
+export function listenForInk(target:EventTarget, callbacks:{
+  isActive:(id:number)=>boolean;
+  isWriting:()=>boolean;
+  move:(event:PointerEvent)=>void;
+  end:(event:PointerEvent,terminal:boolean)=>void;
+  interrupt:()=>void;
+}) {
+  const move=(event:Event)=>{
+    const e=event as PointerEvent;
+    if(!callbacks.isActive(e.pointerId)) return;
+    if(e.buttons===0 && e.pressure===0 && e.pointerType!=='touch') {callbacks.end(e,false);return;}
+    if(e.cancelable) e.preventDefault();
+    callbacks.move(e);
+  };
+  const up=(event:Event)=>{const e=event as PointerEvent;if(callbacks.isActive(e.pointerId)) callbacks.end(e,true);};
+  const cancel=(event:Event)=>{const e=event as PointerEvent;if(callbacks.isActive(e.pointerId)) callbacks.end(e,false);};
+  const touch=(e:Event)=>{if(callbacks.isWriting() && e.cancelable) e.preventDefault();};
+  const blur=()=>callbacks.interrupt();
+  const capture={capture:true,passive:false};
+  target.addEventListener('pointermove',move,capture);
+  target.addEventListener('pointerup',up,capture);
+  target.addEventListener('pointercancel',cancel,capture);
+  target.addEventListener('touchmove',touch,capture);
+  target.addEventListener('blur',blur);
+  return ()=>{
+    target.removeEventListener('pointermove',move,capture);
+    target.removeEventListener('pointerup',up,capture);
+    target.removeEventListener('pointercancel',cancel,capture);
+    target.removeEventListener('touchmove',touch,capture);
+    target.removeEventListener('blur',blur);
+  };
 }
