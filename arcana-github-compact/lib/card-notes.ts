@@ -18,4 +18,6 @@ export type CardHistory = {
   hasQuestionInk: boolean;
   reflection: string;
   hasSketch: boolean;
+  notes: string;
+  hasCardSketch: boolean;
 };

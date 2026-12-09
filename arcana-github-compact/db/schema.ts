@@ -68,3 +68,9 @@ export const cardLearning = sqliteTable("card_learning", {
   cardId: text("card_id").notNull(),
   learnedOn: text("learned_on").notNull(),
 }, table => [primaryKey({columns: [table.userId, table.cardId]})]);
+export const generalNotes = sqliteTable("general_notes", {
+  userId: text("user_id").primaryKey(),
+  payload: text("payload").notNull(),
+  revision: integer("revision").notNull().default(1),
+  updatedAt: text("updated_at").notNull(),
+});

@@ -13,6 +13,53 @@
 .reading-row-main strong { font-size:17px; font-weight:600; overflow-wrap:anywhere; }
 .reading-row-main small { font-size:14px; color:var(--muted); }
 .question-thumbnail { display:block; max-width:100%; width:440px; height:90px; object-fit:contain; object-position:left center; background:white; border-radius:4px; }
+.photo-area > .card-photo { width:100%; height:100%; display:block; }
+.drawn-summary > div > .card-photo { width:48px; height:64px; flex-shrink:0; border-radius:4px; background:white; }
+.meaning-card-heading > .card-photo { width:72px; height:96px; flex-shrink:0; border-radius:4px; background:white; }
+.photo-actions > button { grid-column:1/-1; }
+.meaning-my-notes { margin-top:26px; padding-top:23px; border-top:1px solid var(--line); }
+.meaning-my-notes .question-heading { align-items:flex-start; }
+.meaning-my-notes .question-heading h3 { font-size:20px; }
+.meaning-my-notes .question-heading p { font-size:15px; line-height:1.7; max-width:580px; }
+.meaning-card { scroll-margin-top:85px; }
+.meaning-photo-actions { max-width:420px; margin:18px 0; }
+.ink-feel { min-height:44px; }
+.general-notes-view { max-width:1100px; margin:0 auto; }
+.general-note-actions { position:sticky; top:64px; z-index:12; display:flex; align-items:center; gap:12px; padding:15px 18px; margin-bottom:23px; background:#fffffffa; border:1px solid var(--line); border-radius:8px; box-shadow:0 3px 12px #315f6808; }
+.general-note-actions > span { flex:1; font-size:15px; color:var(--muted); }
+.general-note-actions > span.unsaved { color:#946144; font-weight:600; }
+.general-section-nav { display:flex; gap:9px; flex-wrap:wrap; margin-bottom:23px; }
+.general-section-nav button { border:1px solid #c8dcdf; border-radius:7px; padding:12px 16px; min-height:48px; text-align:left; font-size:15px; background:white; color:#42676d; }
+.general-section-nav button.selected { background:#c9e2e4; border-color:#6b9fa6; color:#24565d; font-weight:650; }
+.general-section-nav button:hover { background:#e1eeee; }
+.general-note-paper { display:block; width:100%; min-width:0; border:1px solid var(--line); border-radius:9px; padding:28px 32px; margin:24px 0 0; background:white; }
+.general-topic-section > h2 { font-size:25px; margin-bottom:25px; }
+.general-topic-section + .general-topic-section { border-top:2px solid #c9dfe3; padding-top:28px; margin-top:30px; }
+.general-topic + .general-topic { border-top:1px solid #e0eaec; margin-top:25px; padding-top:23px; }
+.general-topic h3 { font-size:20px; line-height:1.5; margin-bottom:12px; }
+.general-topic ul { list-style:disc; margin:0; padding-left:25px; font-size:16px; line-height:1.85; }
+.general-topic li { padding:4px 0 4px 4px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.pointer-editor { display:grid; gap:11px; }
+.pointer-row { display:flex; align-items:flex-start; gap:10px; }
+.pointer-row > span { padding-top:13px; color:#54808b; }
+.pointer-row textarea { flex:1; width:100%; min-width:0; min-height:82px; font-size:17px; line-height:1.65; border:1px solid #b9d1d8; border-radius:6px; padding:12px 14px; background:#fcfefe; }
+.pointer-row > button { flex-shrink:0; margin-top:5px; color:#6e8f9a; }
+.pointer-editor > .text-button { justify-self:start; font-size:15px; }
+.general-note-footer { display:flex; flex-wrap:wrap; gap:22px; margin:18px 0 5px; }
+.general-no-results { color:var(--muted); font-size:16px; padding:12px 0; }
+@media(max-width:650px) {
+  .general-note-actions { flex-wrap:wrap; padding:12px; gap:9px; top:64px; }
+  .general-note-actions > span { flex-basis:100%; }
+  .general-note-actions > button { flex:1; padding:10px; }
+  .general-section-nav { gap:7px; }
+  .general-section-nav button { padding:10px 12px; font-size:14px; }
+  .general-note-paper { padding:24px 18px; }
+  .general-topic-section > h2 { font-size:23px; }
+  .pointer-row { gap:5px; }
+  .pointer-row > span { display:none; }
+  .pointer-row textarea { min-height:100px; padding:12px; }
+  .pointer-row > .tool { min-width:34px; padding:6px; }
+}
 .reading-row-spread { color:var(--muted); font-size:14px; max-width:180px; text-align:right; }
 .reading-row-chevron { transform:rotate(180deg); color:#6e9299; }
 .reading-heading h1 { font-size:32px; margin:8px 0; }

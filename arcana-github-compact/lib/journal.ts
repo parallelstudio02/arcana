@@ -35,6 +35,9 @@ export const readingSchema = z.object({
         cardId: z.string().max(64),
         reversed: z.boolean(),
         photo: z.string().uuid().nullable(),
+        rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
+        notes: z.string().max(20000).default(""),
+        strokes: z.array(strokeSchema).max(3000).default([]),
       }),
     )
     .min(1)

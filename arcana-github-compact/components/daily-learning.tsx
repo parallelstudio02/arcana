@@ -4,7 +4,7 @@ import { Check, BookOpen, LoaderCircle } from "lucide-react";
 import { learningCards, learningSuits, suitLessons, type LearningRecord } from "@/lib/learning";
 import { localDate } from "@/lib/journal";
 
-export default function DailyLearning({onOpenCard, expanded = false}: {onOpenCard: (id:string)=>void; expanded?:boolean}) {
+export default function DailyLearning({onOpenCard, expanded = false}: {onOpenCard: (id:string)=>void|Promise<void>; expanded?:boolean}) {
   const [records,setRecords] = useState<LearningRecord[]>([]);
   const [focus,setFocus] = useState<string | null>(null);
   const [loading,setLoading] = useState(true);
@@ -12,6 +12,8 @@ export default function DailyLearning({onOpenCard, expanded = false}: {onOpenCar
   const [error,setError] = useState("");
   const [showList,setShowList] = useState(expanded);
   const [side,setSide] = useState(false);
+  const [opening,setOpening] = useState(false);
+  async function openNotes() {setOpening(true);try {await onOpenCard(card.id);} finally {setOpening(false);}}
   async function refresh() {
     try {
       const res=await fetch('/api/learning');
@@ -52,7 +54,7 @@ export default function DailyLearning({onOpenCard, expanded = false}: {onOpenCar
         <div className="orientation" role="group" aria-label="Lesson orientation"><button aria-pressed={!side} className={!side?'selected':''} onClick={()=>setSide(false)}>Upright</button><button aria-pressed={side} className={side?'selected':''} onClick={()=>setSide(true)}>Reversed</button></div>
         <p className="card-meaning">{side?card.reversed:card.upright}</p>
         <p className="lesson-practice"><strong>Try this:</strong> Look at your physical card. Find one detail that connects to today’s meaning, and describe it in your own words.</p>
-        <div className="lesson-actions"><label className="learned-checkbox"><input type="checkbox" checked={learned.has(card.id)} disabled={saving} onChange={e=>void mark(card.id,e.target.checked)}/>{saving?'Saving…':'I’ve learned this card'}</label><button className="text-button" onClick={()=>onOpenCard(card.id)}><BookOpen size={17}/> My notes on this card</button></div>
+        <div className="lesson-actions"><label className="learned-checkbox"><input type="checkbox" checked={learned.has(card.id)} disabled={saving} onChange={e=>void mark(card.id,e.target.checked)}/>{saving?'Saving…':'I’ve learned this card'}</label><button className="text-button" disabled={opening} onClick={()=>void openNotes()}><BookOpen size={17}/> {opening?'Opening reading…':'My notes & photo'}</button></div>
         {learned.has(card.id) && next && <button className="secondary" onClick={()=>{setFocus(next.id);setSide(false);}}>Next card: {next.name}</button>}
         {!next && <p className="learning-complete">All 78 cards checked off. You can revisit any card below.</p>}
       </article>

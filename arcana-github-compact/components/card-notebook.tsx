@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { CardNote, CardHistory } from "@/lib/card-notes";
 import type { TarotCard } from "@/lib/tarot";
-import InkPad from "./ink-pad";
+import InkPad from "./writing-pad";
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
   const data = (await response.json()) as T & { error?: string };
@@ -371,6 +371,8 @@ export default function CardNotebook({
                     <p>{reading.impressions}</p>
                   </div>
                 )}
+                {reading.notes && <div className="history-excerpt"><strong>My notes on this card</strong><p>{reading.notes}</p></div>}
+                {reading.hasCardSketch && <p className="history-sketch"><PenLine size={15}/> This reading has handwritten notes for this card. Open it to see them.</p>}
                 {reading.hasSketch && (
                   <p className="history-sketch">
                     <PenLine size={15} />

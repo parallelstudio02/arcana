@@ -11,13 +11,11 @@ import {
   Cloud,
   LoaderCircle,
 } from "lucide-react";
-import type { Point, Stroke } from "@/lib/journal";
+import type { Stroke } from "@/lib/journal";
+import { drawInk, inputSamples, samplePoint, smoothPoint, type InkFeel } from "@/lib/ink-engine";
 const colors: Stroke["color"][] = ["#2563eb", "#161616", "#dc2626", "#15803d"];
 const colorNames = ["Blue", "Black", "Red", "Green"];
-const PAGE_HEIGHT = 1600;
-// Keep the original 1200×700 coordinate scale so old handwriting retains its
-// proportions. The taller page simply permits y values beyond the old edge.
-const LEGACY_HEIGHT = 700;
+
 type Props = {
   strokes: Stroke[];
   onChange: (strokes: Stroke[]) => void;
@@ -56,13 +54,17 @@ export default function WritingPad({
     pointer = useRef<number | null>(null),
     frame = useRef<number | null>(null);
   const fingerScroll = useRef<{id:number;y:number;scroll:number} | null>(null);
-  const inkCache = useRef<{canvas:HTMLCanvasElement; strokes:Stroke[]; w:number; h:number} | null>(null);
+  const rendered = useRef<{element:HTMLCanvasElement; strokes:Stroke[]; w:number; h:number; ratio:number; width:number} | null>(null);
+  const paintedPoints = useRef(0);
+  const lastPenAt = useRef(-Infinity);
   const latest = useRef(strokes);
   latest.current = strokes;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [color, setColor] = useState<Stroke["color"]>(colors[0]),
     [size, setSize] = useState(5),
+    [feel, setFeel] = useState<InkFeel>("balanced"),
+    [preferenceReady, setPreferenceReady] = useState(false),
     [erase, setErase] = useState(false),
     [finger, setFinger] = useState(false),
     [move, setMove] = useState(false),
@@ -70,71 +72,65 @@ export default function WritingPad({
     [redo, setRedo] = useState<Stroke[]>([]),
     [paper, setPaper] = useState("ruled"),
     [drawing, setDrawing] = useState(false);
+  useEffect(() => {
+    try {
+      const saved=localStorage.getItem("arcana-ink-feel");
+      if(saved === "direct" || saved === "balanced" || saved === "steady") setFeel(saved);
+    } catch {}
+    setPreferenceReady(true);
+  },[]);
+  useEffect(() => {
+    if(preferenceReady) try {localStorage.setItem("arcana-ink-feel",feel);} catch {}
+  },[feel,preferenceReady]);
   function paint() {
-    const el = canvas.current;
-    if (!el) return;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    const box = el.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2),
-      w = Math.round(box.width * ratio),
-      h = Math.round(box.height * ratio);
-    if (el.width !== w || el.height !== h) {
-      el.width = w;
-      el.height = h;
+    const el=canvas.current;
+    if(!el) return;
+    const box=el.getBoundingClientRect();
+    if(!box.width || !box.height) return;
+    const ratio=Math.min(window.devicePixelRatio || 1,3,Math.sqrt(12000000/(box.width*box.height)));
+    const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
+    const current=rendered.current;
+    if(current?.element===el && current.w===w && current.h===h && current.strokes===latest.current) return;
+    const ctx=el.getContext("2d",{desynchronized:true});
+    if(!ctx) return;
+    if(el.width!==w || el.height!==h) {el.width=w;el.height=h;}
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.clearRect(0,0,box.width,box.height);
+    el.parentElement?.style.setProperty("--rule-spacing",`${40*box.width/1200}px`);
+    for(const stroke of latest.current) drawInk(ctx,stroke,box.width);
+    if(active.current) {
+      drawInk(ctx,active.current,box.width);
+      paintedPoints.current=active.current.points.length;
     }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, box.width, box.height);
-    const scale = box.width / 1200;
-    el.parentElement?.style.setProperty("--rule-spacing", `${40 * scale}px`);
-    function render(target: CanvasRenderingContext2D, strokesToRender:Stroke[]) {
-    for (const s of strokesToRender) {
-      const ctx=target;
-      ctx.globalCompositeOperation = s.erase
-        ? "destination-out"
-        : "source-over";
-      ctx.strokeStyle = s.color;
-      ctx.fillStyle = s.color;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      if (s.points.length === 1) {
-        const p = s.points[0];
-        ctx.beginPath();
-        ctx.arc(
-          p.x * box.width,
-          p.y * LEGACY_HEIGHT * scale,
-          ((s.erase ? 26 : s.size) * (0.4 + p.p) * scale) / 2,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      for (let i = 1; i < s.points.length; i++) {
-        const a = s.points[i - 1],
-          b = s.points[i];
-        ctx.lineWidth =
-          (s.erase ? 26 : s.size) * (0.4 + (a.p + b.p) / 2) * scale;
-        ctx.beginPath();
-        ctx.moveTo(a.x * box.width, a.y * LEGACY_HEIGHT * scale);
-        ctx.lineTo(b.x * box.width, b.y * LEGACY_HEIGHT * scale);
-        ctx.stroke();
-      }
+    rendered.current={element:el,strokes:latest.current,w,h,ratio,width:box.width};
+  }
+  function drawPending(width=rendered.current?.width) {
+    const el=canvas.current;
+    if(!el || !active.current) return;
+    if(!rendered.current || rendered.current.element!==el || rendered.current.strokes!==latest.current || (width && Math.abs(rendered.current.width-width)>.1)) paint();
+    const current=rendered.current, stroke=active.current;
+    if(!current) return;
+    const ctx=el.getContext("2d");
+    if(!ctx) return;
+    ctx.setTransform(current.ratio,0,0,current.ratio,0,0);
+    drawInk(ctx,stroke,current.width,paintedPoints.current);
+    paintedPoints.current=stroke.points.length;
+  }
+  function appendSamples(event:PointerEvent, terminal=false) {
+    const stroke=active.current, el=canvas.current;
+    if(!stroke || !el) return;
+    // Read layout once for this entire batch, rather than once per sample.
+    const rect=el.getBoundingClientRect();
+    if(!rect.width) return;
+    for(const sample of terminal ? [event] : inputSamples(event)) {
+      const previous=stroke.points[stroke.points.length-1];
+      const raw=samplePoint(sample,rect,previous,terminal);
+      const next=smoothPoint(raw,previous,rect.width,stroke.erase ? "direct" : feel,terminal);
+      if(previous && Math.abs(next.x-previous.x)<1e-7 && Math.abs(next.y-previous.y)<1e-7 && Math.abs(next.p-previous.p)<1e-4) continue;
+      if(stroke.points.length<12000) stroke.points.push(next);
     }
-    }
-    let cached=inkCache.current;
-    if(!cached || cached.strokes!==latest.current || cached.w!==w || cached.h!==h) {
-      const backing=cached?.canvas || document.createElement('canvas');
-      backing.width=w; backing.height=h;
-      const backingContext=backing.getContext('2d')!;
-      backingContext.setTransform(ratio,0,0,ratio,0,0);
-      render(backingContext,latest.current);
-      cached={canvas:backing,strokes:latest.current,w,h};
-      inkCache.current=cached;
-    }
-    ctx.globalCompositeOperation='source-over';
-    ctx.drawImage(cached.canvas,0,0,box.width,box.height);
-    if(active.current) render(ctx,[active.current]);
+    // Paint within the input event. No full-page copy or extra animation frame.
+    drawPending(rect.width);
   }
   function schedulePaint() {
     if (frame.current !== null) return;
@@ -184,35 +180,22 @@ export default function WritingPad({
       });
     }
   }, [expanded]);
-  function point(
-    e: PointerEvent | React.PointerEvent<HTMLCanvasElement>,
-  ): Point {
-    const r = canvas.current!.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
-      y: Math.max(
-        0,
-        Math.min(
-          PAGE_HEIGHT / LEGACY_HEIGHT,
-          (e.clientY - r.top) / ((r.width * LEGACY_HEIGHT) / 1200),
-        ),
-      ),
-      p: e.pointerType === "pen" ? e.pressure || 0.35 : 0.5,
-    };
-  }
-  function commit(next: Stroke[]) {
-    latest.current = next;
+  function commit(next: Stroke[], alreadyPainted=false) {
+    if(alreadyPainted && rendered.current) rendered.current.strokes=next;
+    latest.current=next;
     onChangeRef.current(next);
-    schedulePaint();
+    if(!alreadyPainted) schedulePaint();
   }
   function finish() {
     if (!active.current) return;
+    drawPending();
     const stroke = active.current;
     active.current = null;
+    paintedPoints.current = 0;
     pointer.current = null;
     setDrawing(false);
     if (stroke.points.length) {
-      commit([...latest.current, stroke]);
+      commit([...latest.current, stroke], true);
       setRedo([]);
     }
   }
@@ -339,6 +322,14 @@ export default function WritingPad({
             <option value={8}>Bold</option>
           </select>
         </label>
+        <label className="pen-width ink-feel">
+          Smoothing
+          <select aria-label="Ink smoothing" value={feel} onChange={e=>{finish();setFeel(e.target.value as InkFeel);}}>
+            <option value="direct">Direct</option>
+            <option value="balanced">Balanced</option>
+            <option value="steady">Steady</option>
+          </select>
+        </label>
         <div className="tool-group history-tools">
           <button
             className="tool"
@@ -410,8 +401,9 @@ export default function WritingPad({
             aria-label={`${label}. Write with Pencil or a mouse; swipe with a finger to scroll.`}
             style={{ touchAction: move ? "pan-y" : "none" }}
             onPointerDown={(e) => {
-              if(e.pointerType==='pen') fingerScroll.current=null;
+              if(e.pointerType==='pen') {fingerScroll.current=null;lastPenAt.current=performance.now();}
               if(e.pointerType==='touch' && !finger && pointer.current===null && !move) {
+                if(performance.now()-lastPenAt.current<300 || e.width>60 || e.height>60) return;
                 fingerScroll.current={id:e.pointerId,y:e.clientY,scroll:scroller.current?.scrollTop || 0};
                 e.currentTarget.setPointerCapture(e.pointerId);
                 return;
@@ -430,10 +422,11 @@ export default function WritingPad({
                 color,
                 size,
                 erase: erase || e.button === 5,
-                points: [point(e)],
+                points: [samplePoint(e.nativeEvent,e.currentTarget.getBoundingClientRect())],
               };
+              paintedPoints.current=0;
               setDrawing(true);
-              schedulePaint();
+              drawPending();
             }}
             onPointerMove={(e) => {
               if(fingerScroll.current?.id===e.pointerId && scroller.current) {
@@ -443,16 +436,10 @@ export default function WritingPad({
               }
               if (pointer.current !== e.pointerId || !active.current) return;
               e.preventDefault();
-              const coalesced = e.nativeEvent.getCoalescedEvents?.();
-              for (const event of coalesced?.length
-                ? coalesced
-                : [e.nativeEvent]) {
-                if (active.current.points.length < 12000)
-                  active.current.points.push(point(event));
-              }
-              schedulePaint();
+              if(e.pointerType==='pen') lastPenAt.current=performance.now();
+              appendSamples(e.nativeEvent);
             }}
-            onPointerUp={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
+            onPointerUp={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) {appendSamples(e.nativeEvent,true);finish();}}}
             onPointerCancel={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
             onLostPointerCapture={(e)=>{if(fingerScroll.current?.id===e.pointerId) fingerScroll.current=null; else if(pointer.current===e.pointerId) finish();}}
           />
@@ -473,7 +460,7 @@ export default function WritingPad({
               ? "Write with a finger, Pencil, or mouse."
               : "Pencil writes. A finger scrolls without leaving marks."}
         </span>
-        <span>{finger ? "Tap Move page to scroll" : "Choose a color, then write"}</span>
+        <span>{feel === "direct" ? "Direct: follows your tip closely" : feel === "steady" ? "Steady: more smoothing for small shakes" : "Balanced: light smoothing, close to your tip"}</span>
       </div>
     </div>
   );

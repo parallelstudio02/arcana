@@ -9,6 +9,10 @@ export async function GET(
   if (auth.error) return auth.error;
   const { id } = await params;
   if (!findCard(id)) return json({ error: "Choose a valid card." }, 400);
+  if(new URL(request.url).searchParams.get("latest")==="1") {
+    const row=await auth.db.prepare("SELECT id FROM readings WHERE user_id=? AND EXISTS (SELECT 1 FROM json_each(readings.payload, '$.cards') AS c WHERE json_extract(c.value, '$.cardId')=?) ORDER BY updated_at DESC,rowid DESC LIMIT 1").bind(auth.user.userId,id).first<{id:string}>();
+    return json({readingId:row?.id || null});
+  }
   const before = new URL(request.url).searchParams.get("before") || "9999";
   const result = await auth.db
     .prepare(
@@ -27,6 +31,8 @@ export async function GET(
         hasQuestionInk: (r.questionStrokes || []).some(s=>!s.erase),
         date: row.date,
         reversed: !!r.cards.find((c) => c.cardId === id)?.reversed,
+        notes: (r.cards.find(c=>c.cardId===id)?.notes || "").slice(0,600),
+        hasCardSketch: (r.cards.find(c=>c.cardId===id)?.strokes || []).some(s=>!s.erase),
         impressions: r.impressions.slice(0, 600),
         reflection: r.reflection.slice(0, 600),
         hasSketch: r.strokes.some((s) => !s.erase),

@@ -11,13 +11,17 @@ const cookieTwo=await login('qa-reader-two','local-test-code-two-2026');
 const headers={cookie,origin,'Content-Type':'application/json'};
 const created=[];
 async function request(path, options={}) {return fetch(origin+path,{...options,headers:{...headers,...options.headers}});}
+if(process.argv.includes('--general-notes')) {await checkGeneralNotes();process.exit(0);}
 const base={revision:0,title:'',date:'2099-03-15',spread:'custom',mood:'Calm',question:'',questionStrokes:[],positions:[],impressions:'I feel hopeful.',reflection:'',revealed:true,cards:[],strokes:[]};
 let originalOne,originalTwo;
 try {
   for(let i=1;i<=55;i++) {
     const count=i===1?10:i===2?1:3;
     const reading={...base,id:crypto.randomUUID(),question:i===55?'pagination needle question':i===1?'What can I explore?':'',cards:Array.from({length:count},()=>({cardId:'the-star',reversed:false,photo:null})),positions:Array.from({length:count},(_,n)=>`My position ${n+1}`)};
-    if(i===1) reading.questionStrokes=['#2563eb','#161616','#dc2626','#15803d'].map((color,n)=>({color,size:5,erase:false,points:[{x:.1+n*.15,y:1.8,p:.5}]}));
+    if(i===1) {
+      reading.questionStrokes=['#2563eb','#161616','#dc2626','#15803d'].map((color,n)=>({color,size:5,erase:false,points:[{x:.1+n*.15,y:1.8,p:.5}]}));
+      reading.cards=reading.cards.map((c,n)=>({...c,cardId:n===0?'the-world':c.cardId,notes:`My own note for card ${n+1}`,strokes:n===0?reading.questionStrokes:[],rotation:(n%4)*90}));
+    }
     const response=await request('/api/readings/'+reading.id,{method:'PUT',body:JSON.stringify(reading)});
     assert.equal(response.status,200,await response.clone().text());
     const saved=await response.json(); created.push({id:reading.id,revision:saved.revision});
@@ -27,6 +31,15 @@ try {
       assert.deepEqual(restored.questionStrokes,reading.questionStrokes);
       assert.deepEqual(restored.positions,reading.positions);
       assert.equal(restored.cards.length,10);
+      assert.deepEqual(restored.cards,reading.cards,'Card notes, their handwriting, and all four rotations should survive save/reopen independently.');
+      const history=await (await request('/api/card-history/the-world')).json();
+      const ownHistory=history.readings.find(r=>r.id===reading.id);
+      assert.equal(ownHistory.notes,reading.cards[0].notes);
+      assert.equal(ownHistory.hasCardSketch,true);
+      const latest=await (await request('/api/card-history/the-world?latest=1')).json();
+      assert.equal(latest.readingId,reading.id,'Daily learning should locate the same saved reading.');
+      const privateLatest=await (await request('/api/card-history/the-world?latest=1',{headers:{cookie:cookieTwo}})).json();
+      assert.notEqual(privateLatest.readingId,reading.id,'Daily learning must not link to another user’s reading.');
       const preview=await request('/api/readings/'+reading.id+'/question');
       assert.equal(preview.status,200);assert.match(preview.headers.get('content-type'),/image\/svg\+xml/);
       assert.match(await preview.text(),/#2563eb/);
@@ -45,7 +58,7 @@ try {
   assert.equal(searched.readings.length,1); assert.equal(searched.readings[0].readingNumber,55);
   assert.equal((await request('/api/readings?before=bad')).status,400);
   const card={cardId:'the-fool',reversed:false,photo:null};
-  for(const payload of [{...base,cards:Array(11).fill(card)},{...base,spread:'daily',cards:[card,card]},{...base,cards:[card],positions:['one','two']}]) {
+  for(const payload of [{...base,cards:Array(11).fill(card)},{...base,spread:'daily',cards:[card,card]},{...base,cards:[card],positions:['one','two']},{...base,cards:[{...card,rotation:45}]},{...base,cards:[{...card,notes:'x'.repeat(20001)}]}]) {
     const id=crypto.randomUUID(); assert.equal((await request('/api/readings/'+id,{method:'PUT',body:JSON.stringify({...payload,id})})).status,400);
   }
   originalOne=(await (await request('/api/learning')).json()).learned.find(r=>r.cardId==='ace-of-coins');
@@ -60,9 +73,41 @@ try {
   assert.equal((await request('/api/learning/not-a-card',{method:'PUT',body})).status,400);
   assert.equal((await request('/api/learning/ace-of-coins',{method:'PUT',body:JSON.stringify({learned:false,learnedOn:'2099-03-15'})})).status,200);
   assert(!(await (await request('/api/learning')).json()).learned.some(r=>r.cardId==='ace-of-coins'));
-  console.log('Passed: 1–10 card custom spreads, saved question ink and positions, numeric per-date reading order across pages, server-side question search, validation, and private per-user learning checklists.');
+  console.log('Passed: 1–10 card spreads, question and per-card handwriting/notes, 0/90/180/270-degree photo rotation persistence, card-note history, numeric per-date paging/search, validation, and private per-user learning checklists.');
 } finally {
   for(const reading of created) assert.equal((await request(`/api/readings/${reading.id}?revision=${reading.revision}`,{method:'DELETE'})).status,200);
   if(originalOne) await request('/api/learning/ace-of-coins',{method:'PUT',body:JSON.stringify({learned:true,learnedOn:originalOne.learnedOn})});
   console.log('Temporary reading fixtures removed.');
+}
+
+async function checkGeneralNotes() {
+  const before=await (await request('/api/general-notes')).json();
+  const secondBefore=await (await request('/api/general-notes',{headers:{cookie:cookieTwo}})).json();
+  assert.equal(before.sections.length,5);
+  assert.equal((await fetch(origin+'/api/general-notes')).status,401);
+  let revision=0;
+  try {
+    const edited=structuredClone(before);
+    const pointers=edited.sections[0].groups[0].pointers;
+    pointers[0]='My edited water pointer.';pointers.splice(1,1);pointers.push('My added pointer.');
+    let response=await request('/api/general-notes',{method:'PUT',body:JSON.stringify(edited)});
+    assert.equal(response.status,200,await response.clone().text());
+    revision=(await response.json()).revision;
+    const reopened=await (await request('/api/general-notes')).json();
+    assert.deepEqual(reopened.sections,edited.sections,'Edits, additions, and removals must survive reopening.');
+    assert.equal(reopened.revision,revision);
+    const other=await (await request('/api/general-notes',{headers:{cookie:cookieTwo}})).json();
+    assert.deepEqual(other.sections,secondBefore.sections,'Other user’s reference must stay private and unchanged.');
+    assert.equal((await request('/api/general-notes',{method:'PUT',body:JSON.stringify(edited)})).status,409,'A stale device must not overwrite new edits.');
+    assert.equal((await request('/api/general-notes',{method:'PUT',headers:{origin:'https://elsewhere.test'},body:JSON.stringify({...edited,revision})})).status,403);
+    const invalid=structuredClone(reopened);invalid.sections[0].groups[0].pointers[0]='x'.repeat(2501);
+    assert.equal((await request('/api/general-notes',{method:'PUT',body:JSON.stringify(invalid)})).status,400);
+    const duplicate=structuredClone(reopened);duplicate.sections[1].id=duplicate.sections[0].id;
+    assert.equal((await request('/api/general-notes',{method:'PUT',body:JSON.stringify(duplicate)})).status,400);
+    assert.equal((await request('/api/general-notes',{method:'PUT',body:JSON.stringify({...reopened,padding:'x'.repeat(250000)})})).status,413);
+    console.log('Passed: General notes seed, editable/add/remove pointers, save/reopen, private accounts, stale-device conflict protection, origin checks, and input limits.');
+  } finally {
+    if(revision) assert.equal((await request('/api/general-notes',{method:'PUT',body:JSON.stringify({sections:before.sections,revision})})).status,200);
+    console.log('Local General notes restored.');
+  }
 }

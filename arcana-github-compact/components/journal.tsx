@@ -19,17 +19,20 @@ import {
   ChevronDown,
   Leaf,
   RotateCcw,
+  RotateCw,
   Trash2,
   Menu,
   LoaderCircle,
 } from "lucide-react";
 import { findCard, tarotCards } from "@/lib/tarot";
 import { localDate, spreads, readingPositions, readingLabel, type Reading, type Summary } from "@/lib/journal";
-import InkPad from "./ink-pad";
+import InkPad from "./writing-pad";
 import CardNotebook from "./card-notebook";
 import QuestionInput from "./question-input";
 import DailyLearning from "./daily-learning";
-type View = "home" | "journal" | "learn" | "reading" | "practice";
+import CardPhoto from "./card-photo";
+import GeneralNotes from "./general-notes";
+type View = "home" | "journal" | "learn" | "reading" | "practice" | "general";
 type Phase = "draw" | "reflect" | "explore";
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
@@ -94,6 +97,8 @@ export default function Journal({
     [studyReversed, setStudyReversed] = useState(false),
     [cardNoteDirty, setCardNoteDirty] = useState(false),
     [cardNoteBusy, setCardNoteBusy] = useState(false),
+    [generalDirty, setGeneralDirty] = useState(false),
+    [generalBusy, setGeneralBusy] = useState(false),
     [menu, setMenu] = useState(false),
     [today, setToday] = useState(""),
     [exporting, setExporting] = useState(false);
@@ -158,15 +163,23 @@ export default function Journal({
       cards: entry.cards.map((c, i) => (i === index ? { ...c, ...patch } : c)),
     });
   }
+  function rotatePhoto(index:number) {
+    if(!entry?.cards[index].photo) return;
+    const rotation=((entry.cards[index].rotation || 0)+90)%360 as Reading["cards"][number]["rotation"];
+    changeCard(index,{rotation});
+  }
   function canReplace() {
     return (
-      canLeaveCardNote() &&
+      canLeaveCardNote() && canLeaveGeneralNotes() &&
       !saving &&
       (!dirty ||
         window.confirm(
           "You have an unsaved reading. Discard this draft and continue?",
         ))
     );
+  }
+  function canLeaveGeneralNotes() {
+    return !generalBusy && (!generalDirty || window.confirm("You have unsaved general notes. Discard these edits and continue?"));
   }
   function canLeaveCardNote() {
     return (
@@ -177,8 +190,8 @@ export default function Journal({
         ))
     );
   }
-  function start(spread: Reading["spread"]) {
-    if (!canReplace()) return;
+  function start(spread: Reading["spread"], learnedCardId?:string, checked=false) {
+    if (!checked && !canReplace()) return;
     setEntry({
       id: crypto.randomUUID(),
       revision: 0,
@@ -191,33 +204,38 @@ export default function Journal({
       positions: [],
       impressions: "",
       reflection: "",
-      revealed: false,
+      revealed: !!learnedCardId,
       cards: Array.from({ length: spread === "custom" ? customCount : spreads[spread].count }, () => ({
-        cardId: "",
+        cardId: learnedCardId || "",
         reversed: false,
         photo: null,
+        rotation: 0,
+        notes: "",
+        strokes: [],
       })),
       strokes: [],
     });
     changes.current++;
     setDirty(true);
-    setPhase("draw");
+    setPhase(learnedCardId ? "explore" : "draw");
     setView("reading");
     setError("");
     setMenu(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  async function open(id: string) {
-    if (!canReplace()) return;
+  async function open(id: string, focusCardId?:string, checked=false) {
+    if (!checked && !canReplace()) return;
     setLoading(true);
     try {
       const data = await api<Reading>(`/api/readings/${id}`);
-      setEntry(data);
-      setDirty(false);
-      setPhase(data.revealed ? "explore" : "draw");
+      const reveal=!!focusCardId && !data.revealed;
+      setEntry(reveal ? {...data,revealed:true} : data);
+      setDirty(reveal);
+      setPhase(focusCardId || data.revealed ? "explore" : "draw");
       setView("reading");
       setError("");
-      window.scrollTo(0, 0);
+      if(focusCardId) requestAnimationFrame(()=>document.getElementById(`reading-card-${data.cards.findIndex(c=>c.cardId===focusCardId)}`)?.scrollIntoView({block:"start"}));
+      else window.scrollTo(0, 0);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -285,7 +303,7 @@ export default function Journal({
             ? {
                 ...old,
                 cards: old.cards.map((c, i) =>
-                  i === index ? { ...c, photo: result.id } : c,
+                  i === index ? { ...c, photo: result.id, rotation:0 } : c,
                 ),
               }
             : old,
@@ -349,6 +367,7 @@ export default function Journal({
     }
   }
   function navigate(v: View) {
+    if(view === "general" && v !== "general" && !canLeaveGeneralNotes()) return;
     if (view === "learn" && v !== "learn" && !canLeaveCardNote()) return;
     setView(v);
     setMenu(false);
@@ -365,10 +384,21 @@ export default function Journal({
   const groups = Object.entries(filtered.reduce<Record<string,Summary[]>>((all,reading)=>{
     (all[reading.date] ||= []).push(reading); return all;
   },{}));
-  function openStudy(id:string) {
+  async function openLearningReading(cardId:string) {
     if(!canLeaveCardNote()) return;
-    setStudyId(id); setStudyReversed(false); navigate("learn");
-    requestAnimationFrame(()=>document.getElementById("study-card")?.scrollIntoView({block:"start"}));
+    if(entry?.cards.some(c=>c.cardId===cardId)) {
+      if(!entry.revealed) update({revealed:true});
+      setPhase("explore"); setView("reading");setMenu(false);setError("");
+      requestAnimationFrame(()=>document.getElementById(`reading-card-${entry.cards.findIndex(c=>c.cardId===cardId)}`)?.scrollIntoView({block:"start"}));
+      return;
+    }
+    setLoading(true);setError("");
+    try {
+      const match=await api<{readingId:string|null}>(`/api/card-history/${cardId}?latest=1`);
+      if(!canReplace()) return;
+      if(match.readingId) await open(match.readingId,cardId,true);
+      else start("daily",cardId,true);
+    } catch(e) {setError((e as Error).message);} finally {setLoading(false);}
   }
   const study = findCard(studyId)!;
   return (
@@ -409,6 +439,7 @@ export default function Journal({
               { v: "journal", name: "Readings", Icon: BookOpen },
               { v: "learn", name: "Card guide", Icon: Library },
               { v: "practice", name: "Daily learning", Icon: Check },
+              { v: "general", name: "General notes", Icon: PenLine },
             ] as const
           ).map(({ v, name, Icon }) => (
             <button
@@ -437,7 +468,7 @@ export default function Journal({
           className="signout"
           onClick={async () => {
             if (
-              (dirty || cardNoteDirty) &&
+              (dirty || cardNoteDirty || generalDirty) &&
               !window.confirm(
                 "You have unsaved changes. Sign out without saving them?",
               )
@@ -459,7 +490,7 @@ export default function Journal({
                 ? "Readings"
                 : view === "learn"
                   ? "Card guide"
-                  : view === "practice" ? "Daily learning" : "Reading"}
+                  : view === "practice" ? "Daily learning" : view === "general" ? "General notes" : "Reading"}
           </span>
           <button
             className="account-status"
@@ -865,10 +896,7 @@ export default function Journal({
                         >
                           {c.photo ? (
                             <>
-                              <img
-                                src={`/api/photos/${c.photo}`}
-                                alt={`Your photo for ${findCard(c.cardId)?.name || "this card"}`}
-                              />
+                              <CardPhoto photo={c.photo} rotation={c.rotation || 0} alt={`Your photo for ${findCard(c.cardId)?.name || "this card"}`}/>
                               <button
                                 className="remove-photo tool"
                                 aria-label={`Remove photo from card ${i + 1}`}
@@ -924,6 +952,7 @@ export default function Journal({
                               }}
                             />
                           </label>
+                          {c.photo && <button type="button" className="secondary" onClick={()=>rotatePhoto(i)} disabled={uploading!==null} aria-label={`Rotate photo for card ${i+1} clockwise`}><RotateCw size={17}/> Rotate</button>}
                         </div>
                         <label className="field">
                           Which card did you draw?
@@ -1033,10 +1062,7 @@ export default function Journal({
                         {entry.cards.map((c, i) => (
                           <div key={i}>
                             {c.photo ? (
-                              <img
-                                src={`/api/photos/${c.photo}`}
-                                alt={`Your ${findCard(c.cardId)?.name || "card"} photo`}
-                              />
+                              <CardPhoto photo={c.photo} rotation={c.rotation || 0} alt={`Your ${findCard(c.cardId)?.name || "card"} photo`}/>
                             ) : (
                               <span className="summary-glyph">✧</span>
                             )}
@@ -1133,16 +1159,13 @@ export default function Journal({
                     {entry.cards.map((c, i) => {
                       const card = findCard(c.cardId);
                       return card ? (
-                        <article className="meaning-card" key={i}>
+                        <article className="meaning-card" id={`reading-card-${i}`} key={i}>
                           <p className="eyebrow">
                             {readingPositions(entry)[i]}
                           </p>
                           <div className="meaning-card-heading">
                             {c.photo && (
-                              <img
-                                src={`/api/photos/${c.photo}`}
-                                alt={`Your ${card.name} photo`}
-                              />
+                              <CardPhoto photo={c.photo} rotation={c.rotation || 0} alt={`Your ${card.name} photo`}/>
                             )}
                             <div>
                               <span className="pill">
@@ -1152,9 +1175,15 @@ export default function Journal({
                               <span className="subtle">{card.suit}</span>
                             </div>
                           </div>
+                          {c.photo && <button className="text-button" onClick={()=>rotatePhoto(i)} aria-label={`Rotate photo for card ${i+1} clockwise`}><RotateCw size={16}/> Rotate photo</button>}
+                          <div className="photo-actions meaning-photo-actions">
+                            <label className={`secondary file-button ${uploading!==null ? "disabled" : ""}`}><Camera size={17}/> Take photo<input type="file" accept="image/*" capture="environment" aria-label={`Take meaning photo for card ${i+1}`} disabled={uploading!==null} onChange={e=>{void upload(i,e.target.files?.[0]);e.target.value="";}}/></label>
+                            <label className={`secondary file-button ${uploading!==null ? "disabled" : ""}`}><ImagePlus size={17}/>{uploading===i ? "Saving photo…" : c.photo ? "Change photo" : "Add photo"}<input type="file" accept="image/*" aria-label={`Upload meaning photo for card ${i+1}`} disabled={uploading!==null} onChange={e=>{void upload(i,e.target.files?.[0]);e.target.value="";}}/></label>
+                          </div>
                           <p className="card-meaning">
                             {c.reversed ? card.reversed : card.upright}
                           </p>
+                          <div className="meaning-my-notes"><QuestionInput key={`${entry.id}-${i}`} heading="My notes" description="Your thoughts on this card in this reading. Both typing and handwriting save with the reading." inputLabel={`Typed notes for ${card.name}`} inkLabel={`My notes on ${card.name}`} placeholder="What does this card mean to me in this reading?" maxLength={20000} text={c.notes || ""} strokes={c.strokes || []} onText={notes=>changeCard(i,{notes})} onStrokes={strokes=>changeCard(i,{strokes})} onSave={save} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/></div>
                         </article>
                       ) : null;
                     })}
@@ -1189,7 +1218,8 @@ export default function Journal({
               )}
             </section>
           )}
-          {view === "practice" && <DailyLearning onOpenCard={openStudy} expanded/>}
+          {view === "general" && <GeneralNotes onDirtyChange={setGeneralDirty} onBusyChange={setGeneralBusy} localPreview={localPreview}/>}
+          {view === "practice" && <DailyLearning onOpenCard={openLearningReading} expanded/>}
           {view === "learn" && (
             <section className="learn-view">
               <div className="page-heading">
@@ -1326,7 +1356,7 @@ export default function Journal({
             >
               Account & saving
             </button>
-            <span className="app-version">Turquoise edition · 5</span>
+            <span className="app-version">Turquoise edition · 7</span>
           </footer>
           <dialog
             ref={accountDialog}
