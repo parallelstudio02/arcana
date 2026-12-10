@@ -1760,18 +1760,6 @@ main {
 .history-tools {
   margin-left: auto;
 }
-.finger-button {
-  font-size: 13px;
-  border: 1px solid #d3e4ea;
-  border-radius: 4px;
-  min-height: 44px;
-  padding: 9px 12px;
-  color: #506f7c;
-}
-.finger-button.active {
-  background: #def0f5;
-  border-color: #96c3d2;
-}
 .writing-scroll {
   height: clamp(560px, 72dvh, 950px);
   background: #e4eef2;
@@ -2466,10 +2454,6 @@ main {
   .paper-style-label select {
     font-size: 13px;
     padding: 7px;
-  }
-  .finger-button {
-    font-size: 12px;
-    padding: 7px 9px;
   }
   .writing-scroll {
     height: 590px;

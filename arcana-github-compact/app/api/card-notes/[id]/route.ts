@@ -1,6 +1,7 @@
 import { authorize, json } from "@/lib/api";
 import { findCard } from "@/lib/tarot";
 import { cardNoteSchema } from "@/lib/card-notes";
+import { readInkBody, storeInk, restoreNoteInk, discardUncommittedInk } from "@/lib/ink-storage";
 type Context = { params: Promise<{ id: string }> };
 function orientation(request: Request) {
   return new URL(request.url).searchParams.get("orientation") || "upright";
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: Context) {
     row
       ? {
           text: row.text,
-          strokes: JSON.parse(row.strokes),
+          strokes: await restoreNoteInk(auth.bucket, auth.user.userId, row.strokes),
           revision: row.revision,
           updatedAt: row.updated_at,
         }
@@ -41,12 +42,12 @@ export async function PUT(request: Request, { params }: Context) {
     side = orientation(request);
   if (!findCard(id) || !["upright", "reversed"].includes(side))
     return json({ error: "Choose a valid card and orientation." }, 400);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > 1800000)
+  const text = await readInkBody(request);
+  if (text === null)
     return json(
       {
         error:
-          "This note is too large. Export it before simplifying the sketch.",
+          "This note exceeds the 16 MB handwriting limit. Your draft is still here; export a backup before splitting it into another note.",
       },
       413,
     );
@@ -61,6 +62,14 @@ export async function PUT(request: Request, { params }: Context) {
   const note = parsed.data,
     revision = note.revision + 1,
     updatedAt = new Date().toISOString();
+  let stored;
+  try {
+    stored = note.strokes.length ? await storeInk(auth.bucket, auth.user.userId, note.strokes) : null;
+  } catch {
+    return json({ error: "Handwriting could not be saved. Your draft is still here; please try again." }, 503);
+  }
+  const strokes = JSON.stringify(stored || []);
+  try {
   const result =
     note.revision === 0
       ? await auth.db
@@ -72,7 +81,7 @@ export async function PUT(request: Request, { params }: Context) {
             id,
             side,
             note.text,
-            JSON.stringify(note.strokes),
+            strokes,
             revision,
             updatedAt,
           )
@@ -83,7 +92,7 @@ export async function PUT(request: Request, { params }: Context) {
           )
           .bind(
             note.text,
-            JSON.stringify(note.strokes),
+            strokes,
             revision,
             updatedAt,
             auth.user.userId,
@@ -92,7 +101,8 @@ export async function PUT(request: Request, { params }: Context) {
             note.revision,
           )
           .run();
-  if (!result.meta.changes)
+  if (!result.meta.changes) {
+    if (stored) await discardUncommittedInk(auth.bucket, stored);
     return json(
       {
         error:
@@ -100,5 +110,9 @@ export async function PUT(request: Request, { params }: Context) {
       },
       409,
     );
+  }
+  } catch {
+    return json({ error: "The save could not be confirmed. Keep this draft open and try again." }, 503);
+  }
   return json({ revision, updatedAt });
 }

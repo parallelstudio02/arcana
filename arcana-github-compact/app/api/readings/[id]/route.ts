@@ -1,6 +1,7 @@
 import { authorize, json, validId } from "@/lib/api";
 import { readingSchema, spreads } from "@/lib/journal";
 import { findCard } from "@/lib/tarot";
+import { readInkBody, storeReadingInk, restoreReadingInk, discardUncommittedInk, type StoredReading } from "@/lib/ink-storage";
 type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, context: Context) {
   const auth = await authorize(request);
@@ -12,7 +13,7 @@ export async function GET(request: Request, context: Context) {
     .bind(id, auth.user.userId)
     .first<{ payload: string; revision: number; reading_number:number }>();
   return row
-    ? json({questionStrokes:[],positions:[], ...JSON.parse(row.payload), revision: row.revision,readingNumber:row.reading_number })
+    ? json({...await restoreReadingInk(auth.bucket, auth.user.userId, JSON.parse(row.payload)), revision: row.revision,readingNumber:row.reading_number })
     : json({ error: "Reading not found." }, 404);
 }
 export async function PUT(request: Request, context: Context) {
@@ -20,12 +21,12 @@ export async function PUT(request: Request, context: Context) {
   if (auth.error) return auth.error;
   const { id } = await context.params;
   if (!validId(id)) return json({ error: "Invalid reading." }, 400);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > 1800000)
+  const text = await readInkBody(request);
+  if (text === null)
     return json(
       {
         error:
-          "This sketch is too large. Export a backup, then simplify it before saving.",
+          "This reading exceeds the 16 MB handwriting limit. Your draft is still here; export a backup before splitting it into another reading.",
       },
       413,
     );
@@ -52,7 +53,14 @@ export async function PUT(request: Request, context: Context) {
     return json({ error: "Check your card selections and spread." }, 400);
   const updatedAt = new Date().toISOString();
   const revision = r.revision + 1;
-  const payload = JSON.stringify({ ...r, revision });
+  let stored: StoredReading;
+  try {
+    stored = await storeReadingInk(auth.bucket, auth.user.userId, { ...r, revision });
+  } catch {
+    return json({ error: "Handwriting could not be saved. Your draft is still here; please try again." }, 503);
+  }
+  const payload = JSON.stringify(stored);
+  try {
   if (r.revision === 0) {
     const result = await auth.db
       .prepare(
@@ -69,7 +77,8 @@ export async function PUT(request: Request, context: Context) {
         updatedAt,
       )
       .run();
-    if (!result.meta.changes)
+    if (!result.meta.changes) {
+      await discardUncommittedInk(auth.bucket, stored);
       return json(
         {
           error:
@@ -77,6 +86,7 @@ export async function PUT(request: Request, context: Context) {
         },
         409,
       );
+    }
   } else {
     const result = await auth.db
       .prepare(
@@ -94,7 +104,8 @@ export async function PUT(request: Request, context: Context) {
         r.revision,
       )
       .run();
-    if (!result.meta.changes)
+    if (!result.meta.changes) {
+      await discardUncommittedInk(auth.bucket, stored);
       return json(
         {
           error:
@@ -102,6 +113,12 @@ export async function PUT(request: Request, context: Context) {
         },
         409,
       );
+    }
+  }
+  } catch {
+    // Keep the immutable object: the database may have committed even when its
+    // acknowledgement was interrupted. A retry will use revision protection.
+    return json({ error: "The save could not be confirmed. Keep this draft open and try again." }, 503);
   }
   const number = await auth.db.prepare("SELECT COUNT(*) AS count FROM readings WHERE user_id=? AND date=? AND rowid <= (SELECT rowid FROM readings WHERE id=? AND user_id=?)").bind(auth.user.userId,r.date,id,auth.user.userId).first<{count:number}>();
   return json({ revision, updatedAt, readingNumber:number?.count });

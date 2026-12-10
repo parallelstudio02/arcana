@@ -1,5 +1,6 @@
 import { authorize, validId, json } from "@/lib/api";
 import { strokeSchema } from "@/lib/journal";
+import { restoreReadingInk } from "@/lib/ink-storage";
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}) {
   const auth=await authorize(request);
   if(auth.error) return auth.error;
@@ -7,7 +8,8 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
   if(!validId(id)) return json({error:"Invalid reading."},400);
   const row=await auth.db.prepare("SELECT payload FROM readings WHERE id=? AND user_id=?").bind(id,auth.user.userId).first<{payload:string}>();
   if(!row) return json({error:"Reading not found."},404);
-  const parsed=strokeSchema.array().max(3000).safeParse(JSON.parse(row.payload).questionStrokes || []);
+  const reading=await restoreReadingInk(auth.bucket,auth.user.userId,JSON.parse(row.payload));
+  const parsed=strokeSchema.array().max(10000).safeParse(reading.questionStrokes || []);
   if(!parsed.success) return json({error:"Question preview unavailable."},400);
   const points=parsed.data.filter(s=>!s.erase).flatMap(s=>s.points);
   let left=1200,top=1600,right=0,bottom=0;

@@ -12,6 +12,7 @@ const headers={cookie,origin,'Content-Type':'application/json'};
 const created=[];
 async function request(path, options={}) {return fetch(origin+path,{...options,headers:{...headers,...options.headers}});}
 if(process.argv.includes('--general-notes')) {await checkGeneralNotes();process.exit(0);}
+if(process.argv.includes('--large-ink')) {await checkLargeInk();process.exit(0);}
 const base={revision:0,title:'',date:'2099-03-15',spread:'custom',mood:'Calm',question:'',questionStrokes:[],positions:[],impressions:'I feel hopeful.',reflection:'',revealed:true,cards:[],strokes:[]};
 let originalOne,originalTwo;
 try {
@@ -78,6 +79,53 @@ try {
   for(const reading of created) assert.equal((await request(`/api/readings/${reading.id}?revision=${reading.revision}`,{method:'DELETE'})).status,200);
   if(originalOne) await request('/api/learning/ace-of-coins',{method:'PUT',body:JSON.stringify({learned:true,learnedOn:originalOne.learnedOn})});
   console.log('Temporary reading fixtures removed.');
+}
+
+async function checkLargeInk() {
+  const strokes=Array.from({length:5},(_,s)=>({color:'#2563eb',size:3,erase:s===4,points:Array.from({length:10000},(_,i)=>({x:(i%1200)/1200,y:(i%1500)/700,p:(i%101)/100}))}));
+  const id=crypto.randomUUID(), path='/api/readings/'+id;
+  const reading={id,revision:0,title:'Large private ink fixture',date:'2099-04-01',spread:'daily',mood:'',question:'Large ink test',questionStrokes:strokes,positions:[],impressions:'',reflection:'',revealed:true,cards:[{cardId:'the-star',reversed:false,photo:null,rotation:90,notes:'Linked to the card.',strokes}],strokes};
+  const body=JSON.stringify(reading);
+  assert(Buffer.byteLength(body)>1800000,'This must exceed the previous limit.');
+  let revision=0;
+  const notePath='/api/card-notes/the-star?orientation=reversed';
+  const original=await (await request(notePath)).json();let noteRevision=original.revision;
+  try {
+    let response=await request(path,{method:'PUT',body});
+    assert.equal(response.status,200,await response.clone().text());revision=(await response.json()).revision;
+    let restored=await (await request(path)).json();
+    assert.deepEqual(restored.questionStrokes,strokes);assert.deepEqual(restored.strokes,strokes);assert.deepEqual(restored.cards,reading.cards);
+    assert.equal(restored.inkRef,undefined,'Storage references must stay server-side.');
+    assert.equal((await request(path,{headers:{cookie:cookieTwo}})).status,404);
+    assert.equal((await fetch(origin+path)).status,401);
+    const list=await (await request('/api/readings?q=Large%20ink%20test')).json();assert.equal(list.readings.find(r=>r.id===id).hasQuestionInk,true);
+    const history=await (await request('/api/card-history/the-star')).json();const item=history.readings.find(r=>r.id===id);
+    assert.equal(item.hasQuestionInk,true);assert.equal(item.hasSketch,true);assert.equal(item.hasCardSketch,true);
+    assert.equal(item.notes,'Linked to the card.');
+    assert.equal((await request(path+'/question')).status,200);
+    response=await request(path,{method:'PUT',body:JSON.stringify({...reading,revision,question:'Updated large ink',inkRef:'another-user/ink/fake',inkVersion:1})});
+    assert.equal(response.status,200,await response.clone().text());revision=(await response.json()).revision;
+    assert.equal((await request(path,{method:'PUT',body})).status,409,'Stale saves cannot overwrite new ink.');
+    restored=await (await request(path)).json();assert.equal(restored.question,'Updated large ink');assert.deepEqual(restored.cards[0].strokes,strokes);
+    const noteBody=JSON.stringify({text:'Large private card notebook.',strokes,revision:noteRevision});
+    assert(Buffer.byteLength(noteBody)>1800000);
+    response=await request(notePath,{method:'PUT',body:noteBody});assert.equal(response.status,200,await response.clone().text());noteRevision=(await response.json()).revision;
+    const note=await (await request(notePath)).json();assert.deepEqual(note.strokes,strokes);
+    assert.notEqual((await (await request(notePath,{headers:{cookie:cookieTwo}})).json()).text,note.text);
+    assert.equal((await request(notePath,{method:'PUT',body:noteBody})).status,409);
+    assert.deepEqual((await (await request(notePath)).json()).strokes,strokes);
+    // Emptying a page must clear stored ink and summary flags too.
+    response=await request(path,{method:'PUT',body:JSON.stringify({...reading,revision,questionStrokes:[],strokes:[],cards:reading.cards.map(c=>({...c,strokes:[]}))})});
+    assert.equal(response.status,200);revision=(await response.json()).revision;
+    restored=await (await request(path)).json();assert.deepEqual(restored.questionStrokes,[]);assert.deepEqual(restored.strokes,[]);assert.deepEqual(restored.cards[0].strokes,[]);
+    const cleared=await (await request('/api/readings?q=Large%20ink%20test')).json();assert.equal(cleared.readings.find(r=>r.id===id).hasQuestionInk,false);
+    assert.equal((await request(path,{method:'PUT',body:JSON.stringify({...reading,padding:'x'.repeat(16000001)})})).status,413);
+    console.log(`Passed: ${Buffer.byteLength(body)}-byte reading with 150,000 exact vector points, large card notebook, private save/reopen, history/preview, stale-save safety, ignored supplied references, clearing ink, and bounded request sizes.`);
+  } finally {
+    if(revision) assert.equal((await request(path+'?revision='+revision,{method:'DELETE'})).status,200);
+    if(noteRevision!==original.revision) assert.equal((await request(notePath,{method:'PUT',body:JSON.stringify({...original,revision:noteRevision})})).status,200);
+    console.log('Local large-ink fixtures removed and card note restored.');
+  }
 }
 
 async function checkGeneralNotes() {

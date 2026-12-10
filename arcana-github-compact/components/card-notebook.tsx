@@ -45,6 +45,7 @@ export default function CardNotebook({
     }),
     [dirty, setDirty] = useState(false),
     [loading, setLoading] = useState(false),
+    [loadFailed, setLoadFailed] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
@@ -84,6 +85,7 @@ export default function CardNotebook({
     setDirty(false);
     setNote({ text: "", strokes: [], revision: 0 });
     setError("");
+    setLoadFailed(false);
     setStatus("");
     if (!signedIn) return;
     setLoading(true);
@@ -92,7 +94,7 @@ export default function CardNotebook({
         if (active) setNote(data);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) { setLoadFailed(true); setError(e.message); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -269,7 +271,8 @@ export default function CardNotebook({
                   if (signedIn && !saving) change({ strokes });
                 }}
                 onSave={save}
-                canSave={signedIn && !loading && !error}
+                onExport={exportNote}
+                canSave={signedIn && !loading && !loadFailed}
                 saving={saving}
                 dirty={dirty}
                 saveLabel="Save card notes"
@@ -285,7 +288,7 @@ export default function CardNotebook({
         <div className="note-actions">
           <button
             className="primary"
-            disabled={!signedIn || !dirty || loading || saving || !!error}
+            disabled={!signedIn || !dirty || loading || saving || loadFailed}
             onClick={save}
           >
             {saving ? (

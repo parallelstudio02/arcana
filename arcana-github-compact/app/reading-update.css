@@ -83,7 +83,9 @@
 .writing-pad .writing-titlebar { padding:17px 18px; }
 .writing-pad .writing-title-actions .secondary { min-height:48px; color:#276c75; border:1px solid #7fa9b3; background:#f4fafb; }
 .writing-pad .ink-toolbar { gap:11px; }
-.writing-pad { position:relative; }
+.writing-pad { position:relative; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.writing-pad * { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.writing-pad .ink-toolbar { touch-action:manipulation; }
 .writing-pad > .writing-feedback { position:absolute; left:16px; right:16px; bottom:64px; z-index:5; margin:0; border:1px solid #a4c9d2; border-radius:7px; box-shadow:0 4px 18px #263f4320; pointer-events:none; }
 .journal-alerts { position:fixed; top:76px; right:28px; width:min(560px,calc(100vw - 56px)); z-index:24; display:grid; gap:10px; pointer-events:none; }
 .journal-alerts > .notice { margin:0; box-shadow:0 4px 18px #263f4320; pointer-events:auto; }

@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const result=await auth.db.prepare(sql).bind(auth.user.userId,date,date,order,q,like,like,like,like,...cards).all<{created_order:number;id:string;title:string;date:string;spread:string;payload:string;updated_at:string;reading_number:number}>();
   const rows=result.results.slice(0,50);
   return json({
-    readings:rows.map(r=>{const p=JSON.parse(r.payload);return {id:r.id,title:r.title,date:r.date,spread:r.spread,updatedAt:r.updated_at,readingNumber:r.reading_number,question:p.question||"",hasQuestionInk:(p.questionStrokes||[]).some((s:{erase:boolean})=>!s.erase),cards:p.cards.map((c:{cardId:string})=>c.cardId),mood:p.mood};}),
+    readings:rows.map(r=>{const p=JSON.parse(r.payload);return {id:r.id,title:r.title,date:r.date,spread:r.spread,updatedAt:r.updated_at,readingNumber:r.reading_number,question:p.question||"",hasQuestionInk:p.hasQuestionInk ?? (p.questionStrokes||[]).some((s:{erase:boolean})=>!s.erase),cards:p.cards.map((c:{cardId:string})=>c.cardId),mood:p.mood};}),
     next:result.results.length>50?`${rows[49].date}|${rows[49].created_order}`:null,
   });
 }

@@ -860,7 +860,7 @@ export default function Journal({
                     </div>
                   </div>
                   <div className="intention-row">
-                    <QuestionInput text={entry.question} strokes={entry.questionStrokes || []} onText={question=>update({question})} onStrokes={questionStrokes=>update({questionStrokes})} onSave={save} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/>
+                    <QuestionInput text={entry.question} strokes={entry.questionStrokes || []} onText={question=>update({question})} onStrokes={questionStrokes=>update({questionStrokes})} onSave={save} onExport={exportReading} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/>
                     <fieldset className="mood-field">
                       <legend>How do you feel today?</legend>
                       <div className="mood-options">
@@ -1106,7 +1106,7 @@ export default function Journal({
                         key={entry.id}
                         strokes={entry.strokes}
                         onChange={(strokes) => update({ strokes })}
-                        onSave={save}
+                        onSave={save} onExport={exportReading}
                         saving={saving}
                         dirty={dirty}
                         canSave={signedIn && uploading === null}
@@ -1185,7 +1185,7 @@ export default function Journal({
                           <p className="card-meaning">
                             {c.reversed ? card.reversed : card.upright}
                           </p>
-                          <div className="meaning-my-notes"><QuestionInput key={`${entry.id}-${i}`} heading="My notes" description="Your thoughts on this card in this reading. Both typing and handwriting save with the reading." inputLabel={`Typed notes for ${card.name}`} inkLabel={`My notes on ${card.name}`} placeholder="What does this card mean to me in this reading?" maxLength={20000} text={c.notes || ""} strokes={c.strokes || []} onText={notes=>changeCard(i,{notes})} onStrokes={strokes=>changeCard(i,{strokes})} onSave={save} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/></div>
+                          <div className="meaning-my-notes"><QuestionInput key={`${entry.id}-${i}`} heading="My notes" description="Your thoughts on this card in this reading. Both typing and handwriting save with the reading." inputLabel={`Typed notes for ${card.name}`} inkLabel={`My notes on ${card.name}`} placeholder="What does this card mean to me in this reading?" maxLength={20000} text={c.notes || ""} strokes={c.strokes || []} onText={notes=>changeCard(i,{notes})} onStrokes={strokes=>changeCard(i,{strokes})} onSave={save} onExport={exportReading} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/></div>
                         </article>
                       ) : null;
                     })}
@@ -1358,7 +1358,7 @@ export default function Journal({
             >
               Account & saving
             </button>
-            <span className="app-version">Turquoise edition · 8</span>
+            <span className="app-version">Turquoise edition · 9</span>
           </footer>
           <dialog
             ref={accountDialog}

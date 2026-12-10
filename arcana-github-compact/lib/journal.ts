@@ -23,7 +23,7 @@ export const readingSchema = z.object({
   spread: z.enum(["daily", "three", "situation", "past", "options", "connection", "custom"]),
   mood: z.string().max(32),
   question: z.string().max(4000),
-  questionStrokes: z.array(strokeSchema).max(3000).default([]),
+  questionStrokes: z.array(strokeSchema).max(10000).default([]),
   positions: z.array(z.string().max(120)).max(10).default([]),
   readingNumber: z.number().int().positive().optional(),
   impressions: z.string().max(20000),
@@ -37,12 +37,12 @@ export const readingSchema = z.object({
         photo: z.string().uuid().nullable(),
         rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
         notes: z.string().max(20000).default(""),
-        strokes: z.array(strokeSchema).max(3000).default([]),
+        strokes: z.array(strokeSchema).max(10000).default([]),
       }),
     )
     .min(1)
     .max(10),
-  strokes: z.array(strokeSchema).max(3000),
+  strokes: z.array(strokeSchema).max(10000),
 });
 export type Reading = z.infer<typeof readingSchema>;
 export type Stroke = z.infer<typeof strokeSchema>;

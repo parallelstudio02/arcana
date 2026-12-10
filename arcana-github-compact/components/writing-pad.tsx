@@ -9,6 +9,7 @@ import {
   Maximize2,
   X,
   Cloud,
+  Download,
   LoaderCircle,
 } from "lucide-react";
 import type { Stroke } from "@/lib/journal";
@@ -20,6 +21,7 @@ type Props = {
   strokes: Stroke[];
   onChange: (strokes: Stroke[]) => void;
   onSave?: () => void | Promise<void>;
+  onExport?: () => void | Promise<void>;
   canSave?: boolean;
   saving?: boolean;
   dirty?: boolean;
@@ -34,6 +36,7 @@ export default function WritingPad({
   strokes,
   onChange,
   onSave,
+  onExport,
   canSave = true,
   saving = false,
   dirty = false,
@@ -64,7 +67,6 @@ export default function WritingPad({
   const [color, setColor] = useState<Stroke["color"]>(colors[0]),
     [size, setSize] = useState(5),
     [erase, setErase] = useState(false),
-    [finger, setFinger] = useState(false),
     [move, setMove] = useState(false),
     [expanded, setExpanded] = useState(false),
     [redo, setRedo] = useState<Stroke[]>([]),
@@ -216,6 +218,7 @@ export default function WritingPad({
           <span>{dirty ? "Unsaved changes" : storageLabel}</span>
         </div>
         <div className="writing-title-actions">
+          {onExport && <button type="button" className="secondary" onClick={() => void onExport()}><Download size={17} />Export backup</button>}
           {onSave && (
             <button
               type="button"
@@ -324,7 +327,6 @@ export default function WritingPad({
           >
             <option value={3}>Fine</option>
             <option value={5}>Medium</option>
-            <option value={8}>Bold</option>
           </select>
         </label>
         <div className="tool-group history-tools">
@@ -367,14 +369,6 @@ export default function WritingPad({
             <option value="blank">Blank</option>
           </select>
         </label>
-        <button
-          type="button"
-          className={`finger-button ${finger ? "active" : ""}`}
-          aria-pressed={finger}
-          onClick={() => setFinger(!finger)}
-        >
-          {finger ? "Finger drawing: on" : "Finger drawing: off"}
-        </button>
       </div>
       {feedback && (
         <p
@@ -399,7 +393,7 @@ export default function WritingPad({
             style={{ touchAction: move ? "pan-y" : "none" }}
             onPointerDown={(e) => {
               if(e.pointerType==='pen') {if(active.current) finish();fingerScroll.current=null;lastPenAt.current=performance.now();}
-              if(e.pointerType==='touch' && !finger && pointer.current===null && !move) {
+              if(e.pointerType==='touch' && pointer.current===null && !move) {
                 if(performance.now()-lastPenAt.current<300 || e.width>60 || e.height>60) return;
                 fingerScroll.current={id:e.pointerId,y:e.clientY,scroll:scroller.current?.scrollTop || 0};
                 try {e.currentTarget.setPointerCapture(e.pointerId);} catch {}
@@ -408,7 +402,7 @@ export default function WritingPad({
               if (
                 move ||
                 pointer.current !== null ||
-                (!finger && e.pointerType === "touch") ||
+                e.pointerType === "touch" ||
                 (e.pointerType === "mouse" && e.button !== 0)
               )
                 return;
@@ -452,11 +446,9 @@ export default function WritingPad({
         <span>
           {move
             ? "Move mode: swipe to scroll the page. Tap Pen to write."
-            : finger
-              ? "Write with a finger, Pencil, or mouse."
-              : "Pencil writes. A finger scrolls without leaving marks."}
+            : "Pencil writes. A finger scrolls without leaving marks."}
         </span>
-        <span>Direct ink · No smoothing</span>
+        <span>Pencil ink</span>
       </div>
     </div>
   );

@@ -87,18 +87,21 @@ export function listenForInk(target:EventTarget, callbacks:{
   const up=(event:Event)=>{const e=event as PointerEvent;if(callbacks.isActive(e.pointerId)) callbacks.end(e,true);};
   const cancel=(event:Event)=>{const e=event as PointerEvent;if(callbacks.isActive(e.pointerId)) callbacks.end(e,false);};
   const touch=(e:Event)=>{if(callbacks.isWriting() && e.cancelable) e.preventDefault();};
+  const selection=(e:Event)=>{if(callbacks.isWriting() && e.cancelable) e.preventDefault();};
   const blur=()=>callbacks.interrupt();
   const capture={capture:true,passive:false};
   target.addEventListener('pointermove',move,capture);
   target.addEventListener('pointerup',up,capture);
   target.addEventListener('pointercancel',cancel,capture);
   target.addEventListener('touchmove',touch,capture);
+  target.addEventListener('selectstart',selection,capture);
   target.addEventListener('blur',blur);
   return ()=>{
     target.removeEventListener('pointermove',move,capture);
     target.removeEventListener('pointerup',up,capture);
     target.removeEventListener('pointercancel',cancel,capture);
     target.removeEventListener('touchmove',touch,capture);
+    target.removeEventListener('selectstart',selection,capture);
     target.removeEventListener('blur',blur);
   };
 }
