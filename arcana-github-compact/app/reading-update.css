@@ -67,6 +67,10 @@
 .phase-tabs > button > span:last-of-type { line-height:1.4; }
 .intention-row { display:flex; flex-direction:column; gap:28px; }
 .question-input { width:100%; }
+.auto-textarea, .field .auto-textarea, .pointer-row .auto-textarea { display:block; width:100%; box-sizing:border-box; resize:none; overflow:hidden; max-height:none; line-height:1.85; }
+.question-input .auto-textarea, .reflection-main .auto-textarea { min-height:200px; }
+.reflection-main { min-width:0; width:100%; }
+.history-excerpt p { max-height:none; overflow:visible; }
 .question-heading { display:flex; justify-content:space-between; gap:20px; align-items:center; margin-bottom:15px; }
 .question-heading h3 { font-size:19px; }
 .question-heading p { color:var(--muted); font-size:15px; margin-top:5px; }

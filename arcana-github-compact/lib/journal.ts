@@ -118,7 +118,7 @@ export function readingPositions(reading: Pick<Reading, "spread" | "cards" | "po
     (spreads[reading.spread].positions as readonly string[])[i] || `Card ${i + 1}`);
 }
 export function readingLabel(reading: {question?: string; hasQuestionInk?: boolean; questionStrokes?: Stroke[]}): string {
-  return reading.question?.trim() || (reading.hasQuestionInk || reading.questionStrokes?.some(s => !s.erase) ? "Handwritten question" : "Daily draw");
+  return reading.question?.trim() || "Daily draw";
 }
 export function localDate() {
   const d = new Date();

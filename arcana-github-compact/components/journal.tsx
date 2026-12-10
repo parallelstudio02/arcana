@@ -26,9 +26,8 @@ import {
 } from "lucide-react";
 import { findCard, tarotCards } from "@/lib/tarot";
 import { localDate, spreads, readingPositions, readingLabel, type Reading, type Summary } from "@/lib/journal";
-import InkPad from "./writing-pad";
 import CardNotebook from "./card-notebook";
-import QuestionInput from "./question-input";
+import QuestionInput, { AutoTextarea } from "./question-input";
 import DailyLearning from "./daily-learning";
 import CardPhoto from "./card-photo";
 import GeneralNotes from "./general-notes";
@@ -335,7 +334,7 @@ export default function Journal({
         reading: entry,
         photos,
       });
-      setMessage("Reading exported with its photos and handwriting.");
+      setMessage("Reading exported with its photos and notes.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -671,7 +670,7 @@ export default function Journal({
                     Add a photo if you want.
                   </li>
                   <li>
-                    Write or sketch what you notice, then check the card
+                    Type what you notice, then check the card
                     meanings.
                   </li>
                   <li>Save the reading so you can return to it later.</li>
@@ -719,7 +718,7 @@ export default function Journal({
                 </div>
               ) : filtered.length ? (
                 <div className="reading-date-list">
-                  {groups.map(([date,readings])=><section className="reading-date-group" key={date}><h2><time dateTime={date}>{formatDate(date)}</time></h2><ol className="reading-rows">{readings.map(e=><li key={e.id}><button onClick={()=>open(e.id)} disabled={loading || saving}><span className="reading-number">Reading {e.readingNumber}</span><span className="reading-row-main"><strong>{readingLabel(e)}</strong>{e.hasQuestionInk && <img className="question-thumbnail" src={`/api/readings/${e.id}/question`} alt="Your handwritten question" loading="lazy"/>}<small>{e.cards.map(id=>findCard(id)?.name).filter(Boolean).join(" · ") || "Cards not selected yet"}</small></span><span className="reading-row-spread">{spreads[e.spread].name}</span><ChevronLeft className="reading-row-chevron" size={18}/></button></li>)}</ol></section>)}
+                  {groups.map(([date,readings])=><section className="reading-date-group" key={date}><h2><time dateTime={date}>{formatDate(date)}</time></h2><ol className="reading-rows">{readings.map(e=><li key={e.id}><button onClick={()=>open(e.id)} disabled={loading || saving}><span className="reading-number">Reading {e.readingNumber}</span><span className="reading-row-main"><strong>{readingLabel(e)}</strong><small>{e.cards.map(id=>findCard(id)?.name).filter(Boolean).join(" · ") || "Cards not selected yet"}</small></span><span className="reading-row-spread">{spreads[e.spread].name}</span><ChevronLeft className="reading-row-chevron" size={18}/></button></li>)}</ol></section>)}
                 </div>
               ) : (
                 <div className="empty-state">
@@ -793,7 +792,7 @@ export default function Journal({
                 <Cloud size={16} />
                 {localPreview
                   ? "This preview saves on this computer. Use the live app to sync readings."
-                  : "Save reading keeps your photos, notes, and sketches in your private cloud, ready on your other devices."}
+                  : "Save reading keeps your photos and notes in your private cloud, ready on your other devices."}
               </p>
               <div className="reading-heading">
                 <p className="eyebrow">
@@ -860,7 +859,7 @@ export default function Journal({
                     </div>
                   </div>
                   <div className="intention-row">
-                    <QuestionInput text={entry.question} strokes={entry.questionStrokes || []} onText={question=>update({question})} onStrokes={questionStrokes=>update({questionStrokes})} onSave={save} onExport={exportReading} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/>
+                    <QuestionInput text={entry.question} onText={question=>update({question})}/>
                     <fieldset className="mood-field">
                       <legend>How do you feel today?</legend>
                       <div className="mood-options">
@@ -1039,7 +1038,7 @@ export default function Journal({
                       <h2>What I feel or think about this card</h2>
                       <p>
                         There’s no right answer. Let the image start a
-                        conversation, in words or in sketches.
+                        conversation, in your own words.
                       </p>
                     </div>
                   </div>
@@ -1086,9 +1085,9 @@ export default function Journal({
                       <label className="field">
                         What I feel or think about this card
                         <span className="optional">
-                          Type here, or use the handwriting page below
+                          Your notes expand as you type. Scroll the page to read them in full.
                         </span>
-                        <textarea
+                        <AutoTextarea
                           maxLength={20000}
                           rows={5}
                           placeholder="I’m drawn to… It reminds me of… I feel…"
@@ -1098,27 +1097,6 @@ export default function Journal({
                           }
                         />
                       </label>
-                      <div className="handwriting-label">
-                        <h3>Write or sketch</h3>
-                        <span>Open Full screen for more room</span>
-                      </div>
-                      <InkPad
-                        key={entry.id}
-                        strokes={entry.strokes}
-                        onChange={(strokes) => update({ strokes })}
-                        onSave={save} onExport={exportReading}
-                        saving={saving}
-                        dirty={dirty}
-                        canSave={signedIn && uploading === null}
-                        saveLabel="Save reading"
-                        storageLabel={
-                          localPreview
-                            ? "Saved on this computer"
-                            : "Saved to cloud"
-                        }
-                        feedback={error || message}
-                        feedbackError={!!error}
-                      />
                     </div>
                   </div>
                   <div className="step-footer">
@@ -1126,7 +1104,7 @@ export default function Journal({
                       {!complete
                         ? "Choose all your cards in the first step."
                         : !hasImpression
-                          ? "Add a thought or a sketch to unlock the meanings."
+                          ? "Add a thought to unlock the meanings."
                           : "Your notes are ready. You can check the meanings now."}
                     </p>
                     <button
@@ -1185,7 +1163,7 @@ export default function Journal({
                           <p className="card-meaning">
                             {c.reversed ? card.reversed : card.upright}
                           </p>
-                          <div className="meaning-my-notes"><QuestionInput key={`${entry.id}-${i}`} heading="My notes" description="Your thoughts on this card in this reading. Both typing and handwriting save with the reading." inputLabel={`Typed notes for ${card.name}`} inkLabel={`My notes on ${card.name}`} placeholder="What does this card mean to me in this reading?" maxLength={20000} text={c.notes || ""} strokes={c.strokes || []} onText={notes=>changeCard(i,{notes})} onStrokes={strokes=>changeCard(i,{strokes})} onSave={save} onExport={exportReading} saving={saving} dirty={dirty} feedback={error || message} feedbackError={!!error}/></div>
+                          <div className="meaning-my-notes"><QuestionInput key={`${entry.id}-${i}`} heading="My notes" description="Your thoughts on this card in this reading. The whole note stays visible as you type." inputLabel={`Typed notes for ${card.name}`} label={`My notes on ${card.name}`} placeholder="What does this card mean to me in this reading?" maxLength={20000} text={c.notes || ""} onText={notes=>changeCard(i,{notes})}/></div>
                         </article>
                       ) : null;
                     })}
@@ -1358,7 +1336,7 @@ export default function Journal({
             >
               Account & saving
             </button>
-            <span className="app-version">Turquoise edition · 9</span>
+            <span className="app-version">Turquoise edition · 10</span>
           </footer>
           <dialog
             ref={accountDialog}
@@ -1382,7 +1360,7 @@ export default function Journal({
               <strong>Signed in as {username}</strong>
             </p>
             <p>
-              Your readings, photos, handwriting, and card notes are private to
+              Your readings, photos, and card notes are private to
               this username. The other user cannot see them.
             </p>
             <h3>Sign in on another device</h3>

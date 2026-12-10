@@ -13,7 +13,7 @@ const created=[];
 async function request(path, options={}) {return fetch(origin+path,{...options,headers:{...headers,...options.headers}});}
 if(process.argv.includes('--general-notes')) {await checkGeneralNotes();process.exit(0);}
 if(process.argv.includes('--large-ink')) {await checkLargeInk();process.exit(0);}
-const base={revision:0,title:'',date:'2099-03-15',spread:'custom',mood:'Calm',question:'',questionStrokes:[],positions:[],impressions:'I feel hopeful.',reflection:'',revealed:true,cards:[],strokes:[]};
+const base={revision:0,title:'',date:'2099-03-15',spread:'custom',mood:'Calm',question:'',questionStrokes:[],positions:[],impressions:'I feel hopeful. '.repeat(70),reflection:'',revealed:true,cards:[],strokes:[]};
 let originalOne,originalTwo;
 try {
   for(let i=1;i<=55;i++) {
@@ -21,7 +21,7 @@ try {
     const reading={...base,id:crypto.randomUUID(),question:i===55?'pagination needle question':i===1?'What can I explore?':'',cards:Array.from({length:count},()=>({cardId:'the-star',reversed:false,photo:null})),positions:Array.from({length:count},(_,n)=>`My position ${n+1}`)};
     if(i===1) {
       reading.questionStrokes=['#2563eb','#161616','#dc2626','#15803d'].map((color,n)=>({color,size:5,erase:false,points:[{x:.1+n*.15,y:1.8,p:.5}]}));
-      reading.cards=reading.cards.map((c,n)=>({...c,cardId:n===0?'the-world':c.cardId,notes:`My own note for card ${n+1}`,strokes:n===0?reading.questionStrokes:[],rotation:(n%4)*90}));
+      reading.cards=reading.cards.map((c,n)=>({...c,cardId:n===0?'the-world':c.cardId,notes:`My own note for card ${n+1}. `.repeat(60),strokes:n===0?reading.questionStrokes:[],rotation:(n%4)*90}));
     }
     const response=await request('/api/readings/'+reading.id,{method:'PUT',body:JSON.stringify(reading)});
     assert.equal(response.status,200,await response.clone().text());
@@ -36,6 +36,7 @@ try {
       const history=await (await request('/api/card-history/the-world')).json();
       const ownHistory=history.readings.find(r=>r.id===reading.id);
       assert.equal(ownHistory.notes,reading.cards[0].notes);
+      assert.equal(ownHistory.impressions,reading.impressions,'Typed history must show all text beyond 600 characters.');
       assert.equal(ownHistory.hasCardSketch,true);
       const latest=await (await request('/api/card-history/the-world?latest=1')).json();
       assert.equal(latest.readingId,reading.id,'Daily learning should locate the same saved reading.');

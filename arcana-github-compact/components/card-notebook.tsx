@@ -6,12 +6,11 @@ import {
   Download,
   RotateCcw,
   BookOpen,
-  PenLine,
   LoaderCircle,
 } from "lucide-react";
 import type { CardNote, CardHistory } from "@/lib/card-notes";
 import type { TarotCard } from "@/lib/tarot";
-import InkPad from "./writing-pad";
+import { AutoTextarea } from "./question-input";
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
   const data = (await response.json()) as T & { error?: string };
@@ -249,7 +248,7 @@ export default function CardNotebook({
           <fieldset disabled={!signedIn || saving} className="note-editor">
             <label className="field">
               My {side} notes
-              <textarea
+              <AutoTextarea
                 rows={6}
                 maxLength={20000}
                 placeholder="For me, this card often shows up when… I notice… My guidebook adds…"
@@ -257,32 +256,6 @@ export default function CardNotebook({
                 onChange={(e) => change({ text: e.target.value })}
               />
             </label>
-            <details className="card-ink">
-              <summary>
-                <PenLine size={17} /> Handwriting & sketches{" "}
-                {note.strokes.length > 0 && (
-                  <span>· {note.strokes.length} marks in this note</span>
-                )}
-              </summary>
-              <InkPad
-                key={`${card.id}-${side}`}
-                strokes={note.strokes}
-                onChange={(strokes) => {
-                  if (signedIn && !saving) change({ strokes });
-                }}
-                onSave={save}
-                onExport={exportNote}
-                canSave={signedIn && !loading && !loadFailed}
-                saving={saving}
-                dirty={dirty}
-                saveLabel="Save card notes"
-                storageLabel={
-                  localPreview ? "Saved on this computer" : "Saved to cloud"
-                }
-                feedback={error || status}
-                feedbackError={!!error}
-              />
-            </details>
           </fieldset>
         )}
         <div className="note-actions">
@@ -367,7 +340,7 @@ export default function CardNotebook({
                     {reading.reversed ? "Reversed" : "Upright"}
                   </span>
                 </div>
-                <h4>{reading.question?.trim() || (reading.hasQuestionInk ? "Handwritten question" : "Daily draw")}</h4>
+                <h4>{reading.question?.trim() || "Daily draw"}</h4>
                 {reading.impressions && (
                   <div className="history-excerpt">
                     <strong>What I feel or think about this card</strong>
@@ -375,13 +348,6 @@ export default function CardNotebook({
                   </div>
                 )}
                 {reading.notes && <div className="history-excerpt"><strong>My notes on this card</strong><p>{reading.notes}</p></div>}
-                {reading.hasCardSketch && <p className="history-sketch"><PenLine size={15}/> This reading has handwritten notes for this card. Open it to see them.</p>}
-                {reading.hasSketch && (
-                  <p className="history-sketch">
-                    <PenLine size={15} />
-                    This reading includes your handwriting or sketches.
-                  </p>
-                )}
                 <button
                   className="text-button"
                   onClick={() => onOpenReading(reading.id)}

@@ -31,9 +31,9 @@ export async function GET(
         hasQuestionInk: (r as Reading & {hasQuestionInk?:boolean}).hasQuestionInk ?? (r.questionStrokes || []).some(s=>!s.erase),
         date: row.date,
         reversed: !!r.cards.find((c) => c.cardId === id)?.reversed,
-        notes: (r.cards.find(c=>c.cardId===id)?.notes || "").slice(0,600),
+        notes: (r.cards.find(c=>c.cardId===id)?.notes || ""),
         hasCardSketch: (r.cards.find(c=>c.cardId===id) as (Reading['cards'][number] & {hasSketch?:boolean}) | undefined)?.hasSketch ?? (r.cards.find(c=>c.cardId===id)?.strokes || []).some(s=>!s.erase),
-        impressions: r.impressions.slice(0, 600),
+        impressions: r.impressions,
         reflection: r.reflection.slice(0, 600),
         hasSketch: (r as Reading & {hasSketch?:boolean}).hasSketch ?? r.strokes.some((s) => !s.erase),
       };
